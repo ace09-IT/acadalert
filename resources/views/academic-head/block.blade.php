@@ -155,7 +155,7 @@
                             <option value="improving">Improving</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label small fw-bold">Grade</label>
                         <select class="form-select form-select-sm" id="filterGrade">
                             <option value="all">All</option>
@@ -163,7 +163,7 @@
                             <option value="below80">Below 80</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label small fw-bold">Attendance</label>
                         <select class="form-select form-select-sm" id="filterAttendance">
                             <option value="all">All</option>
@@ -171,7 +171,18 @@
                             <option value="below70">Below 70%</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Payment</label>
+                        <select class="form-select form-select-sm" id="filterPayment">
+                            <option value="all">All</option>
+                            <option value="Paid">Paid</option>
+                            <option value="Partial">Partial</option>
+                            <option value="Unpaid">Unpaid</option>
+                            <option value="Overdue">Overdue</option>
+                            <option value="No Record">No record</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
                         <label class="form-label small fw-bold">Status</label>
                         <select class="form-select form-select-sm" id="filterStatus">
                             <option value="all">All</option>
@@ -221,8 +232,9 @@
                                 <th class="sortable" data-column="1">Student <i class="fas fa-sort text-muted"></i></th>
                                 <th class="sortable" data-column="2">Grade <i class="fas fa-sort text-muted"></i></th>
                                 <th class="sortable" data-column="3">Attendance <i class="fas fa-sort text-muted"></i></th>
-                                <th class="sortable" data-column="4">Current Risk <i class="fas fa-sort text-muted"></i></th>
-                                <th class="sortable" data-column="5">Previous Risk <i class="fas fa-sort text-muted"></i></th>
+                                <th class="sortable" data-column="4">Payment <i class="fas fa-sort text-muted"></i></th>
+                                <th class="sortable" data-column="5">Current Risk <i class="fas fa-sort text-muted"></i></th>
+                                <th class="sortable" data-column="6">Previous Risk <i class="fas fa-sort text-muted"></i></th>
                                 <th>Trend</th>
                                 <th>Status</th>
                                 <th>Action</th>
@@ -233,6 +245,8 @@
                             <tr data-risk="{{ $student->current_risk }}"
                                 data-grade="{{ $student->grade }}"
                                 data-attendance="{{ $student->attendance }}"
+                                data-payment="{{ $student->payment_status }}"
+                                data-payment-period="{{ $student->payment_blocked_period ?? '' }}"
                                 data-score="{{ (int) ($student->risk_score ?? 0) }}"
                                 data-trend="{{ $student->trend }}"
                                 data-status="{{ $student->has_open_case ? 'open' : ($student->is_critical ? 'critical' : 'none') }}"
@@ -256,6 +270,25 @@
                                     <span class="{{ $student->attendance_color }}">
                                         {{ $student->attendance_formatted ?? 'N/A' }}%
                                     </span>
+                                </td>
+                                <td data-label="Payment">
+                                    @php
+                                        $installmentTooltip = collect($student->payment_installments ?? [])
+                                            ->map(fn ($installment) => ($installment['period'] ?? '?') . ': ' . ($installment['status'] ?? 'Unpaid'))
+                                            ->implode(' · ');
+                                    @endphp
+                                    <span class="badge {{ $student->payment_badge_class }}"
+                                          title="{{ $installmentTooltip !== '' ? $installmentTooltip : $student->payment_status }}">
+                                        {{ $student->payment_badge_label ?? $student->payment_status }}
+                                    </span>
+                                    @if(($student->payment_balance ?? 0) > 0)
+                                        <br>
+                                        <small class="text-muted">&#8369;{{ $student->payment_balance_formatted }}</small>
+                                    @endif
+                                    @if(($student->payment_days_overdue ?? 0) > 0)
+                                        <br>
+                                        <small class="text-danger">{{ $student->payment_days_overdue }}d overdue</small>
+                                    @endif
                                 </td>
                                 <td data-label="Current Risk">
                                     <span class="badge {{ $student->current_risk_class }}">
@@ -321,7 +354,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="9" class="text-center text-muted py-4">
+                                <td colspan="10" class="text-center text-muted py-4">
                                     <i class="fas fa-users fa-2x d-block mb-2"></i>
                                     No students found in this block.
                                 </td>
@@ -639,7 +672,7 @@
 
             if (target.matches('#filterRisk') || target.matches('#filterTrend')
                 || target.matches('#filterGrade') || target.matches('#filterAttendance')
-                || target.matches('#filterStatus')) {
+                || target.matches('#filterPayment') || target.matches('#filterStatus')) {
                 applyFilters();
             }
         });
@@ -695,9 +728,9 @@
         const direction = sortDirection[columnIndex];
         
         rows.sort((a, b) => {
-            // Column 4 is "Current Risk": sorting its text would order High/Moderate/Low
+            // Column 5 is "Current Risk": sorting its text would order High/Moderate/Low
             // alphabetically, so it sorts on the numeric risk score instead.
-            if (columnIndex === 4) {
+            if (columnIndex === 5) {
                 const aScore = parseFloat(a.dataset.score) || 0;
                 const bScore = parseFloat(b.dataset.score) || 0;
 
@@ -726,6 +759,7 @@
         const trendFilter = document.getElementById('filterTrend').value;
         const gradeFilter = document.getElementById('filterGrade').value;
         const attendanceFilter = document.getElementById('filterAttendance').value;
+        const paymentFilter = document.getElementById('filterPayment').value;
         const statusFilter = document.getElementById('filterStatus').value;
         const term = searchInput ? searchInput.value.trim().toLowerCase() : '';
         
@@ -736,6 +770,7 @@
             const risk = row.dataset.risk || 'Low';
             const grade = parseFloat(row.dataset.grade) || 0;
             const attendance = parseFloat(row.dataset.attendance) || 0;
+            const payment = row.dataset.payment || 'No Record';
             const trend = row.dataset.trend || 'stable';
             const status = row.dataset.status || 'none';
             const searchable = row.dataset.search || '';
@@ -746,6 +781,7 @@
             if (riskFilter !== 'all' && risk !== riskFilter) show = false;
             if (trendFilter !== 'all' && trend !== trendFilter) show = false;
             if (statusFilter !== 'all' && status !== statusFilter) show = false;
+            if (paymentFilter !== 'all' && payment !== paymentFilter) show = false;
             if (gradeFilter === 'below75' && grade >= 75) show = false;
             if (gradeFilter === 'below80' && grade >= 80) show = false;
             if (attendanceFilter === 'below80' && attendance >= 80) show = false;
@@ -768,6 +804,7 @@
         document.getElementById('filterTrend').value = 'all';
         document.getElementById('filterGrade').value = 'all';
         document.getElementById('filterAttendance').value = 'all';
+        document.getElementById('filterPayment').value = 'all';
         document.getElementById('filterStatus').value = 'all';
         applyFilters();
     }

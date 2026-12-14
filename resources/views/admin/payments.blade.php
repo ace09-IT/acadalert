@@ -115,7 +115,7 @@
         <div class="card ah-glow ah-reveal" style="--ah-i: 8;">
             <div class="card-body">
                 <form method="GET" action="{{ route('admin.payments.index') }}" class="row g-2">
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold">Status</label>
                         <select class="form-select form-select-sm" name="status">
                             <option value="all" {{ $statusFilter == 'all' ? 'selected' : '' }}>All Statuses</option>
@@ -125,7 +125,7 @@
                             <option value="Partial" {{ $statusFilter == 'Partial' ? 'selected' : '' }}>Partial</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold">Department</label>
                         <select class="form-select form-select-sm" name="department">
                             <option value="all" {{ $departmentFilter == 'all' ? 'selected' : '' }}>All Departments</option>
@@ -136,7 +136,26 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Exam Period</label>
+                        <select class="form-select form-select-sm" name="installment_period">
+                            <option value="all" {{ ($installmentPeriod ?? 'all') == 'all' ? 'selected' : '' }}>All Periods</option>
+                            @foreach($periods ?? [] as $period)
+                                <option value="{{ $period }}" {{ ($installmentPeriod ?? 'all') == $period ? 'selected' : '' }}>{{ $period }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Period Status</label>
+                        <select class="form-select form-select-sm" name="installment_status">
+                            <option value="all" {{ ($installmentStatus ?? 'all') == 'all' ? 'selected' : '' }}>All</option>
+                            <option value="Paid" {{ ($installmentStatus ?? 'all') == 'Paid' ? 'selected' : '' }}>Paid</option>
+                            <option value="Partial" {{ ($installmentStatus ?? 'all') == 'Partial' ? 'selected' : '' }}>Partial</option>
+                            <option value="Unpaid" {{ ($installmentStatus ?? 'all') == 'Unpaid' ? 'selected' : '' }}>Unpaid</option>
+                            <option value="Overdue" {{ ($installmentStatus ?? 'all') == 'Overdue' ? 'selected' : '' }}>Overdue</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold">Search</label>
                         <input type="text" class="form-control form-control-sm" name="search" 
                                placeholder="Student name, number, or email..." 
@@ -185,70 +204,25 @@
                                 <th>Student</th>
                                 <th>Student Number</th>
                                 <th>Program</th>
-                                <th>Amount</th>
-                                <th>Paid</th>
-                                <th>Balance</th>
-                                <th>Due Date</th>
+                                @foreach($periods ?? ['Prelim', 'Midterm', 'Semi-Final', 'Finals'] as $period)
+                                    <th class="text-center">{{ $period }}</th>
+                                @endforeach
+                                <th class="text-end">Assessed</th>
+                                <th class="text-end">Paid</th>
+                                <th class="text-end">Balance</th>
                                 <th>Status</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($payments as $payment)
-                            <tr>
-                                <td>
-                                    <strong>{{ $payment->first_name }} {{ $payment->last_name }}</strong>
-                                    <br>
-                                    <small class="text-muted">{{ $payment->student_email }}</small>
-                                </td>
-                                <td><code>{{ $payment->student_number }}</code></td>
-                                <td>
-                                    <span class="badge bg-secondary">{{ $payment->program_code }}</span>
-                                    <br>
-                                    <small class="text-muted">{{ $payment->department_code }}</small>
-                                </td>
-                                <td>₱{{ number_format($payment->amount, 2) }}</td>
-                                <td>₱{{ number_format($payment->paid_amount, 2) }}</td>
-                                <td>
-                                    <span class="{{ $payment->balance > 0 ? 'text-danger fw-bold' : 'text-success' }}">
-                                        ₱{{ number_format($payment->balance, 2) }}
-                                    </span>
-                                </td>
-                                <td>
-                                    @if(\Carbon\Carbon::parse($payment->due_date)->isPast() && $payment->balance > 0)
-                                        <span class="text-danger fw-bold">
-                                            {{ date('M d, Y', strtotime($payment->due_date)) }}
-                                            <span class="badge bg-danger ms-1">OVERDUE</span>
-                                        </span>
-                                    @else
-                                        {{ date('M d, Y', strtotime($payment->due_date)) }}
-                                    @endif
-                                </td>
-                                <td>
-                                    @php
-                                        $statusColors = [
-                                            'Paid' => 'success',
-                                            'Unpaid' => 'warning',
-                                            'Overdue' => 'danger',
-                                            'Partial' => 'info'
-                                        ];
-                                    @endphp
-                                    <span class="badge bg-{{ $statusColors[$payment->status] ?? 'secondary' }}">
-                                        {{ $payment->status }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-primary" onclick="viewPayment({{ $payment->id }})">
-                                        <i class="fas fa-eye"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-outline-success" onclick="recordPayment({{ $payment->id }})">
-                                        <i class="fas fa-plus"></i>
-                                    </button>
-                                </td>
-                            </tr>
+                            @include('admin.partials.payment-installment-row', [
+                                'payment' => $payment,
+                                'periods' => $periods ?? ['Prelim', 'Midterm', 'Semi-Final', 'Finals'],
+                            ])
                             @empty
                             <tr>
-                                <td colspan="9" class="text-center text-muted py-4">
+                                <td colspan="{{ 3 + count($periods ?? ['Prelim', 'Midterm', 'Semi-Final', 'Finals']) + 5 }}" class="text-center text-muted py-4">
                                     <i class="fas fa-credit-card fa-2x d-block mb-2 opacity-50"></i>
                                     <p>No payments found matching the filters.</p>
                                 </td>
@@ -280,6 +254,7 @@
                                     <th>Student</th>
                                     <th>Student Number</th>
                                     <th>Department</th>
+                                    <th>Blocked Period</th>
                                     <th>Balance</th>
                                     <th>Due Date</th>
                                     <th>Days Overdue</th>
@@ -291,6 +266,13 @@
                                     <td>{{ $overdue->first_name }} {{ $overdue->last_name }}</td>
                                     <td>{{ $overdue->student_number }}</td>
                                     <td>{{ $overdue->department_code }}</td>
+                                    <td>
+                                        @if(!empty($overdue->blocked_period))
+                                            <span class="badge bg-danger">{{ $overdue->blocked_period }}</span>
+                                        @else
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </td>
                                     <td class="text-danger fw-bold">₱{{ number_format($overdue->balance, 2) }}</td>
                                     <td>{{ date('M d, Y', strtotime($overdue->due_date)) }}</td>
                                     <td>
@@ -392,12 +374,15 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form id="recordPaymentForm">
+                <input type="hidden" name="installment_period" id="paymentInstallmentPeriod">
                 <div class="modal-body">
                     <div class="alert alert-info" id="paymentInfo">
                         <i class="fas fa-info-circle me-2"></i>
                         Student: <span id="paymentStudentName">Loading...</span>
                         <br>
-                        Balance: <span id="paymentBalance">Loading...</span>
+                        Exam Period: <span id="paymentPeriodLabel">—</span>
+                        <br>
+                        Installment Balance: <span id="paymentBalance">Loading...</span>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Amount</label>
@@ -644,6 +629,25 @@ document.addEventListener('DOMContentLoaded', function() {
             const amount = parseFloat(payment.amount) || 0;
             const paidAmount = parseFloat(payment.paid_amount) || 0;
             const balance = parseFloat(payment.balance) || 0;
+            const installmentRows = (payment.installments || []).map((installment) => `
+                <tr>
+                    <td class="fw-semibold">${installment.period}</td>
+                    <td class="text-end">PHP ${parseFloat(installment.amount || 0).toFixed(2)}</td>
+                    <td class="text-end text-success">PHP ${parseFloat(installment.paid_amount || 0).toFixed(2)}</td>
+                    <td class="text-end ${parseFloat(installment.balance || 0) > 0 ? 'text-danger fw-bold' : 'text-success'}">PHP ${parseFloat(installment.balance || 0).toFixed(2)}</td>
+                    <td>${installment.due_date || '—'}</td>
+                    <td><span class="badge bg-${installment.permit_status === 'Blocked' ? 'danger' : (installment.status === 'Paid' ? 'success' : (installment.permit_status === 'Partial' ? 'warning text-dark' : 'secondary'))}">${installment.permit_status === 'Pending' ? 'Pending' : installment.status}</span></td>
+                </tr>
+            `).join('');
+
+            const installmentTable = installmentRows
+                ? `<div class="table-responsive mt-3">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Period</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Due</th><th>Status</th></tr></thead>
+                        <tbody>${installmentRows}</tbody>
+                    </table>
+                </div>`
+                : '';
             
             content.innerHTML = `
                 <div class="row">
@@ -684,6 +688,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     </div>
                 </div>
+                ${installmentTable}
             `;
         } else {
             content.innerHTML = `<div class="alert alert-danger">${data.message || 'Failed to load payment details'}</div>`;
@@ -694,7 +699,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 }
     
- function recordPayment(paymentId) {
+ function recordPayment(paymentId, period = '') {
     if (!paymentId || paymentId === 'undefined' || isNaN(paymentId) || parseInt(paymentId) <= 0) {
         alert('Error: Invalid payment ID. Please refresh the page and try again.');
         return;
@@ -706,11 +711,14 @@ document.addEventListener('DOMContentLoaded', function() {
     
     const form = document.getElementById('recordPaymentForm');
     form.dataset.paymentId = id;
+    form.dataset.period = period || '';
+    document.getElementById('paymentInstallmentPeriod').value = period || '';
+    document.getElementById('paymentPeriodLabel').textContent = period || 'All installments';
     
     document.getElementById('paymentStudentName').textContent = 'Loading...';
     document.getElementById('paymentBalance').textContent = 'Loading...';
     
-    fetch(`/admin/payments/${id}/info`, {
+    fetch(`/admin/payments/${id}/info${period ? '?period=' + encodeURIComponent(period) : ''}`, {
         headers: {
             'Accept': 'application/json',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
@@ -757,6 +765,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const paymentDate = document.getElementById('paymentDate').value;
             const reference = document.getElementById('paymentReference').value;
             const notes = document.getElementById('paymentNotes').value;
+            const period = this.dataset.period
+                || document.getElementById('paymentInstallmentPeriod').value
+                || null;
             
             if (!amount || parseFloat(amount) <= 0) {
                 alert('Please enter a valid amount.');
@@ -781,6 +792,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({
                     amount: amount,
                     payment_date: paymentDate,
+                    installment_period: period,
                     reference: reference || null,
                     notes: notes || null,
                 }),
@@ -788,14 +800,16 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    alert('✅ Payment recorded successfully!\n\n' + 
+                    alert('Payment recorded successfully!\n\n' +
                           'New Balance: ₱' + parseFloat(data.new_balance).toFixed(2) + '\n' +
-                          'New Status: ' + data.new_status);
+                          'New Status: ' + data.new_status +
+                          (data.installment_period ? '\nPeriod: ' + data.installment_period : '') +
+                          (data.new_overall_status ? '\nOverall: ' + data.new_overall_status : ''));
                     const modal = bootstrap.Modal.getInstance(document.getElementById('recordPaymentModal'));
                     if (modal) modal.hide();
                     window.location.reload();
                 } else {
-                    let errorMsg = '❌ Failed to record payment: ' + (data.message || 'Unknown error');
+                    let errorMsg = 'Failed to record payment: ' + (data.message || 'Unknown error');
                     if (data.debug) {
                         errorMsg += '\n\nDebug Info:\n' + JSON.stringify(data.debug, null, 2);
                     }
@@ -804,7 +818,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             })
             .catch(error => {
-                alert('❌ Error: ' + error.message + '\n\nPlease check the console for more details.');
+                alert('Error: ' + error.message + '\n\nPlease check the console for more details.');
                 console.error('Record payment fetch error:', error);
             })
             .finally(() => {
@@ -815,79 +829,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-document.addEventListener('DOMContentLoaded', function() {
-    const form = document.getElementById('recordPaymentForm');
-    if (form) {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const paymentId = this.dataset.paymentId;
-            
-            if (!paymentId) {
-                alert('Error: Payment ID not found. Please close and try again.');
-                return;
-            }
-            
-            const amount = document.getElementById('paymentAmount').value;
-            const paymentDate = document.getElementById('paymentDate').value;
-            const reference = document.getElementById('paymentReference').value;
-            const notes = document.getElementById('paymentNotes').value;
-            
-            if (!amount || parseFloat(amount) <= 0) {
-                alert('Please enter a valid amount.');
-                return;
-            }
-            
-            if (!paymentDate) {
-                alert('Please select a payment date.');
-                return;
-            }
-            
-            const submitBtn = this.querySelector('button[type="submit"]');
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
-            
-            fetch(`/admin/payments/${paymentId}/record`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                },
-                body: JSON.stringify({
-                    amount: amount,
-                    payment_date: paymentDate,
-                    reference: reference || null,
-                    notes: notes || null,
-                }),
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    alert('✅ Payment recorded successfully!');
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('recordPaymentModal'));
-                    if (modal) modal.hide();
-                    window.location.reload();
-                } else {
-                    alert('❌ Failed to record payment: ' + (data.message || 'Unknown error'));
-                }
-            })
-            .catch(error => {
-                console.error('Error recording payment:', error);
-                alert('❌ Error: ' + error.message);
-            })
-            .finally(() => {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '<i class="fas fa-save me-1"></i> Record Payment';
-            });
-        });
-    }
-});
 
 
 function exportPayments() {
@@ -1038,7 +979,7 @@ function exportPayments() {
             console.log('[Export] Export completed successfully');
             console.log('[Export] Full debug log:', debugLog);
             
-            showExportToast('✅ Payment report exported successfully!', 'success');
+            showExportToast('Payment report exported successfully!', 'success');
         })
         .catch(error => {
             debugLog.steps.push({
@@ -1060,11 +1001,11 @@ function exportPayments() {
             debugLog.status = 'failed';
             console.log('[Export] Full debug log (error):', debugLog);
             
-            let errorMsg = '❌ Failed to export report: ' + error.message;
-            errorMsg += '\n\n🔍 Debug Info:\n' + JSON.stringify(debugLog, null, 2);
+            let errorMsg = 'Failed to export report: ' + error.message;
+            errorMsg += '\n\nDebug Info:\n' + JSON.stringify(debugLog, null, 2);
             alert(errorMsg);
             
-            showExportToast('❌ Failed to export report: ' + error.message, 'error');
+            showExportToast('Failed to export report: ' + error.message, 'error');
         });
         
     } catch (error) {
@@ -1081,7 +1022,7 @@ function exportPayments() {
         debugLog.status = 'failed_critical';
         console.log('[Export] Full debug log (critical):', debugLog);
         
-        alert('❌ Critical error in export function:\n\n' + 
+        alert('Critical error in export function:\n\n' +
               'Error: ' + error.message + '\n\n' +
               'Please check the console for detailed debugging information.');
     }

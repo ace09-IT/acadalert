@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Repositories\Api\AcademicStructureRepository;
 use App\Repositories\Api\AttendanceSummaryRepository;
 use App\Repositories\Api\GradeRepository;
+use App\Repositories\Api\PaymentRepository;
 use App\Repositories\Api\StaffRepository;
 use App\Repositories\Api\StudentRepository;
 use App\Repositories\Local\RiskScoreRepository;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use App\Services\StudentNotificationService;
 
 class DashboardController extends Controller
@@ -49,6 +51,27 @@ class DashboardController extends Controller
 
         $counselorInfo = $this->getCounselorInfo($student->id);
 
+        // Tuition status powers a non-critical banner, so a payment-API hiccup
+        // must not take the student's dashboard down with it.
+        try {
+            $payment = app(PaymentRepository::class)->forStudent($student->id, $schoolYear, '1st');
+        } catch (\Throwable $e) {
+            Log::warning('Student tuition banner skipped: payment API unavailable', [
+                'student_id' => $student->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $payment = [
+                'has_record' => false,
+                'status' => 'No Record',
+                'balance' => 0.0,
+                'days_overdue' => 0,
+                'due_date' => null,
+                'installments' => [],
+                'blocked_period' => null,
+            ];
+        }
+
         return view('student.dashboard', [
             'student' => $student,
             'studentInfo' => $studentInfo,
@@ -63,6 +86,7 @@ class DashboardController extends Controller
             'unreadAlerts' => $unreadAlerts,
             'recommendations' => $recommendations,
             'counselorInfo' => $counselorInfo,
+            'payment' => $payment,
             'currentPeriod' => $currentPeriod,
             'schoolYear' => $schoolYear,
         ]);
@@ -368,6 +392,151 @@ class DashboardController extends Controller
             'student', 'studentInfo', 'attendanceBreakdown', 'attendanceSummary',
             'currentPeriod', 'schoolYear', 'periods'
         ));
+    }
+
+    /**
+     * Student-facing financial standing: summary, fee-by-fee history and the
+     * recent payment activity recorded by the Finance Office. The page degrades
+     * to an empty state if the payment API is unavailable, so it can never take
+     * the student workspace down.
+     */
+    public function payments(Request $request, StudentRepository $students, PaymentRepository $payments)
+    {
+        $user = Auth::user();
+
+        $student = $students->findByEmail($user->email);
+        if (!$student) {
+            return redirect()->route('dashboard')->with('error', 'Student record not found.');
+        }
+
+        $schoolYear = (string) $request->input('school_year', '2024-2025');
+        $semester = (string) $request->input('semester', '1st');
+
+        $studentInfo = $this->getStudentInfo($student->id);
+
+        try {
+            $summary = $payments->forStudent((int) $student->id, $schoolYear, $semester);
+
+            $parentRecords = $payments->all()
+                ->filter(fn ($row) => (int) ($row->student_id ?? 0) === (int) $student->id
+                    && (string) ($row->school_year ?? '') === $schoolYear
+                    && (string) ($row->semester ?? '') === $semester)
+                ->map(fn ($row) => $this->decoratePaymentRecord($row))
+                ->sortBy(fn ($row) => (string) ($row->due_date ?? '9999-12-31'))
+                ->values();
+
+            $records = collect($summary['installments'] ?? [])
+                ->map(fn ($installment) => (object) [
+                    'id' => $installment['payment_id'] ?? null,
+                    'student_id' => $student->id,
+                    'installment_period' => $installment['period'] ?? null,
+                    'amount' => (float) ($installment['amount'] ?? 0),
+                    'paid_amount' => (float) ($installment['paid_amount'] ?? 0),
+                    'balance' => (float) ($installment['balance'] ?? 0),
+                    'due_date' => $installment['due_date'] ?? null,
+                    'last_payment_date' => $installment['last_payment_date'] ?? null,
+                    'status' => $installment['status'] ?? 'Unpaid',
+                    'permit_status' => $installment['permit_status'] ?? null,
+                    'effective_balance' => (float) ($installment['balance'] ?? 0),
+                    'effective_status' => $installment['status'] ?? 'Unpaid',
+                    'is_overdue' => ($installment['status'] ?? null) === 'Overdue',
+                ])
+                ->sortBy(fn ($row) => (string) ($row->due_date ?? '9999-12-31'))
+                ->values();
+
+            if ($records->isEmpty()) {
+                $records = $parentRecords;
+            }
+
+            $paymentIds = $parentRecords->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+            $history = $payments->history()
+                ->filter(fn ($row) => in_array((int) ($row->payment_id ?? 0), $paymentIds, true))
+                ->sortByDesc(fn ($row) => (string) ($row->created_at ?? ''))
+                ->take(12)
+                ->values();
+        } catch (\Throwable $e) {
+            Log::warning('Student payments page degraded: payment API unavailable', [
+                'student_id' => $student->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $summary = $this->emptyPaymentSummary();
+            $records = collect();
+            $history = collect();
+        }
+
+        $amount = (float) ($summary['amount'] ?? 0);
+        $paid = (float) ($summary['paid_amount'] ?? 0);
+
+        $nextDue = $records
+            ->filter(fn ($row) => (float) ($row->effective_balance ?? 0) > 0.01 && !empty($row->due_date))
+            ->sortBy(fn ($row) => (string) $row->due_date)
+            ->first();
+
+        return view('student.payments', [
+            'student' => $student,
+            'studentInfo' => $studentInfo,
+            'summary' => $summary,
+            'records' => $records,
+            'history' => $history,
+            'schoolYear' => $schoolYear,
+            'semester' => $semester,
+            'paidPercent' => $amount > 0 ? min(100, round($paid / $amount * 100, 1)) : 0,
+            'nextDue' => $nextDue,
+            'overdueCount' => $records->where('effective_status', 'Overdue')->count(),
+        ]);
+    }
+
+    /**
+     * Apply the same effective-status rule as PaymentRepository::summarize() to
+     * one row, so the table can never show "Unpaid" on a balance that is past due.
+     */
+    protected function decoratePaymentRecord(object $row): object
+    {
+        $amount = (float) ($row->amount ?? 0);
+        $paid = (float) ($row->paid_amount ?? 0);
+        $balance = isset($row->balance) ? (float) $row->balance : max(0.0, $amount - $paid);
+
+        $dueDate = !empty($row->due_date)
+            ? \Carbon\Carbon::parse((string) $row->due_date)->startOfDay()
+            : null;
+
+        if ($balance <= 0.01) {
+            $status = 'Paid';
+        } elseif ($dueDate !== null && $dueDate->lt(now()->startOfDay())) {
+            $status = 'Overdue';
+        } elseif ($paid > 0) {
+            $status = 'Partial';
+        } else {
+            $status = 'Unpaid';
+        }
+
+        $decorated = clone $row;
+        $decorated->amount = $amount;
+        $decorated->paid_amount = $paid;
+        $decorated->effective_balance = round($balance, 2);
+        $decorated->effective_status = $status;
+        $decorated->is_overdue = $status === 'Overdue';
+
+        return $decorated;
+    }
+
+    protected function emptyPaymentSummary(): array
+    {
+        return [
+            'has_record' => false,
+            'status' => 'No Record',
+            'stored_status' => null,
+            'amount' => 0.0,
+            'paid_amount' => 0.0,
+            'balance' => 0.0,
+            'due_date' => null,
+            'days_overdue' => 0,
+            'last_payment_date' => null,
+            'installments' => [],
+            'blocked_period' => null,
+        ];
     }
 
     public function counselor(Request $request, StudentRepository $students)

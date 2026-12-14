@@ -95,7 +95,7 @@ function element(tag, options = {}) {
 const rows = [];
 const checkboxes = [];
 
-[['175', 'Guzman, Ursula', 'High'], ['176', 'Castillo, Camille', 'Moderate']].forEach(([id, name, risk], index) => {
+[['175', 'Guzman, Ursula', 'High', 'Overdue'], ['176', 'Castillo, Camille', 'Moderate', 'Paid']].forEach(([id, name, risk, payment], index) => {
     const nameCell = element('td', { dataset: { label: 'Student' } });
     nameCell.querySelector = (selector) => (selector.includes('strong') ? element('strong', { textContent: name }) : null);
 
@@ -103,7 +103,18 @@ const checkboxes = [];
     riskCell.querySelector = (selector) => (selector.includes('.badge') ? element('span', { textContent: risk }) : null);
 
     const statusCell = element('td', { dataset: { label: 'Status' } });
-    const tr = element('tr');
+    const tr = element('tr', {
+        dataset: {
+            risk,
+            grade: '70',
+            attendance: '80',
+            payment,
+            trend: 'stable',
+            status: 'none',
+            score: '30',
+            search: name.toLowerCase(),
+        },
+    });
     tr.querySelector = (selector) => {
         if (selector.includes('Student')) return nameCell;
         if (selector.includes('Current Risk')) return riskCell;
@@ -139,7 +150,7 @@ function byId(id) {
 byId('gradingPeriodSelect').value = 'Midterm';
 byId('escalationNotes').value = 'Harness run';
 byId('resetReason').value = 'Accidental escalation';
-['filterRisk', 'filterGrade', 'filterAttendance'].forEach((id) => { byId(id).value = 'all'; });
+['filterRisk', 'filterGrade', 'filterAttendance', 'filterPayment', 'filterTrend', 'filterStatus'].forEach((id) => { byId(id).value = 'all'; });
 byId('refreshScoringBtn').style = { display: 'none' };
 
 const csrfMeta = element('meta');
@@ -400,6 +411,14 @@ threw = click(byId('applyFiltersBtn'));
 const filterThrew = click(byId('resetFiltersBtn'));
 check('Table filters (apply/reset) run without throwing', !threw && !filterThrew,
     (threw || filterThrew) ? 'threw: ' + (threw || filterThrew).message : 'both handlers ran');
+
+byId('filterPayment').value = 'Overdue';
+click(byId('applyFiltersBtn'));
+check('Payment filter keeps Overdue rows and hides Paid rows',
+    rows[0].style.display !== 'none' && rows[1].style.display === 'none',
+    'overdue=' + (rows[0].style.display || 'visible') + ', paid=' + (rows[1].style.display || 'visible'));
+byId('filterPayment').value = 'all';
+click(byId('applyFiltersBtn'));
 
 const hrefBefore = location.href;
 change(byId('gradingPeriodSelect'), 'Finals');

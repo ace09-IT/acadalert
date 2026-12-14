@@ -1,0 +1,204 @@
+erDiagram
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        timestamp email_verified_at
+        varchar password
+        enum role
+        tinyint is_active
+        varchar remember_token
+        timestamp created_at
+        timestamp updated_at
+    }
+    risk_scores {
+        bigint id PK
+        bigint student_id FK
+        enum grading_period
+        varchar school_year
+        enum semester
+        int risk_score
+        enum risk_level
+        varchar ai_risk_level
+        varchar financial_status
+        decimal financial_balance
+        json financial_snapshot
+        text ai_explanation
+        json risk_factors
+        enum scoring_method
+        text ai_response_raw
+        int api_attempt_count
+        text last_api_error
+        enum processing_status
+        timestamp created_at
+        timestamp updated_at
+    }
+    risk_score_cache {
+        bigint id PK
+        bigint block_id FK
+        varchar grading_period
+        varchar school_year
+        longtext payload
+        timestamp created_at
+        timestamp updated_at
+    }
+    risk_overrides {
+        bigint id PK
+        bigint student_id FK
+        bigint original_risk_score_id FK
+        bigint overridden_by FK
+        varchar school_year
+        enum semester
+        enum grading_period
+        int original_risk_score
+        enum original_risk_level
+        enum new_risk_level
+        text reason
+        timestamp created_at
+        timestamp updated_at
+    }
+    intervention_recommendations {
+        bigint id PK
+        bigint student_id FK
+        varchar grading_period
+        varchar school_year
+        json risk_factors
+        json suggested_actions
+        timestamp generated_at
+        timestamp created_at
+        timestamp updated_at
+    }
+    student_recommendation_tracking {
+        bigint id PK
+        bigint student_id FK
+        bigint recommendation_id FK
+        tinyint is_completed
+        timestamp completed_at
+        timestamp created_at
+        timestamp updated_at
+    }
+    flags {
+        bigint id PK
+        bigint student_id FK
+        enum grading_period
+        varchar school_year
+        enum semester
+        enum flag_type
+        enum severity
+        text message
+        tinyint is_acknowledged
+        timestamp escalated_to_counselor_at
+        int consecutive_periods_count
+        timestamp created_at
+        timestamp updated_at
+    }
+    escalations {
+        bigint id PK
+        bigint student_id FK
+        bigint escalated_by FK
+        bigint case_id FK
+        bigint intervention_recommendation_id FK
+        varchar school_year
+        enum semester
+        enum grading_period
+        text notes
+        timestamp escalated_at
+        timestamp created_at
+        timestamp updated_at
+    }
+    cases {
+        bigint id PK
+        bigint student_id FK
+        bigint counselor_id FK
+        bigint escalated_by FK
+        timestamp escalated_at
+        varchar school_year
+        enum semester
+        enum priority
+        enum status
+        enum risk_level_at_escalation
+        int risk_score_at_escalation
+        text intervention_recommendation
+        tinyint intervention_included
+        tinyint intervention_edited
+        bigint intervention_source_id FK
+        timestamp resolved_at
+        text resolved_reason
+        bigint reopened_from_case_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    case_sessions {
+        bigint id PK
+        bigint case_id FK
+        date session_date
+        enum session_type
+        varchar intervention_type
+        text notes
+        text action_taken
+        date follow_up_date
+        enum status_after_session
+        timestamp created_at
+        timestamp updated_at
+    }
+    alert_acknowledgments {
+        bigint id PK
+        bigint student_id FK
+        bigint flag_id FK
+        timestamp acknowledged_at
+        varchar ip_address
+        timestamp created_at
+        timestamp updated_at
+    }
+    end_of_term_reports {
+        bigint id PK
+        bigint department_id FK
+        varchar school_year
+        enum semester
+        enum grading_period
+        tinyint period_number
+        int total_monitored
+        int low_count
+        int moderate_count
+        int high_count
+        decimal low_percentage
+        decimal moderate_percentage
+        decimal high_percentage
+        enum previous_grading_period
+        longtext snapshot
+        char digest
+        bigint generated_by FK
+        timestamp generated_at
+        tinyint is_shared
+        json shared_roles
+        timestamp shared_at
+        bigint shared_by FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    audit_logs {
+        bigint id PK
+        bigint user_id FK
+        varchar action
+        varchar model_type
+        bigint model_id
+        json old_values
+        json new_values
+        varchar ip_address
+        timestamp created_at
+        timestamp updated_at
+    }
+    users ||--o{ risk_overrides : "overridden_by"
+    users ||--o{ escalations : "escalated_by"
+    users ||--o{ cases : "escalated_by"
+    users ||--o{ end_of_term_reports : "generated_by"
+    users ||--o{ end_of_term_reports : "shared_by"
+    users ||--o{ audit_logs : "user_id"
+    risk_scores ||--o{ risk_overrides : "original_risk_score_id"
+    intervention_recommendations ||--o{ student_recommendation_tracking : "recommendation_id"
+    intervention_recommendations ||--o{ escalations : "intervention_recommendation_id"
+    intervention_recommendations ||--o{ cases : "intervention_source_id"
+    cases ||--o{ escalations : "case_id"
+    cases ||--o{ case_sessions : "case_id"
+    cases ||--o{ cases : "reopened_from_case_id"
+    flags ||--o{ alert_acknowledgments : "flag_id"

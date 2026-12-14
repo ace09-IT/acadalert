@@ -344,6 +344,7 @@ a:not(.btn):hover {
 .stat-card.danger { background: #dc3545; }
 .stat-card.info { background: #29ADB2; }
 .stat-card.purple { background: #1B4965; }
+.stat-card.secondary { background: #6c757d; }
 .stat-card.primary .stat-label,
 .stat-card.info .stat-label,
 .stat-card.purple .stat-label { opacity: 1; }
@@ -2982,6 +2983,93 @@ footer {
     border-radius: 14px !important;
 }
 
+/* Financial Progress tiles: bg-white is NOT remapped by the dark theme, so
+   use the theme surface/ink/border tokens for readable currency and status
+   text in both themes. */
+.gc-page .gc-financial-tile {
+    background-color: var(--app-surface);
+    color: var(--app-body-color);
+    border: 1px solid var(--app-border);
+}
+
+.gc-page .gc-financial-tile .text-muted {
+    color: var(--app-muted-color) !important;
+}
+
+/* Student Information: compact, aligned label/value grid instead of loose
+   50/50 rows and full-width rules. */
+.gc-page .gc-student-info .card-body {
+    padding: 1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+}
+
+.gc-page .gc-student-meta {
+    display: grid;
+    gap: 0;
+    margin-top: 0.25rem;
+}
+
+/* The top row gives Student Information and Risk Score equal heights; let the
+   meta rows use the available height so the card does not end in a gap. */
+.gc-page .gc-student-info .gc-student-meta {
+    flex: 1;
+    align-content: space-between;
+}
+
+.gc-page .gc-student-meta__row {
+    display: grid;
+    grid-template-columns: minmax(6.8rem, 34%) minmax(0, 1fr);
+    column-gap: 0.9rem;
+    align-items: baseline;
+    padding: 0.45rem 0;
+    border-top: 1px solid var(--app-border-subtle);
+}
+
+.gc-page .gc-student-meta__row:first-child {
+    border-top: 0;
+    padding-top: 0.1rem;
+}
+
+.gc-page .gc-student-meta__row:last-child {
+    padding-bottom: 0;
+}
+
+.gc-page .gc-student-meta__label {
+    color: var(--app-muted-color) !important;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+}
+
+.gc-page .gc-student-meta__value {
+    color: var(--app-body-color);
+    font-weight: 600;
+    min-width: 0;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.gc-page .gc-student-meta__value a {
+    color: var(--bs-link-color);
+    text-decoration: none;
+}
+
+.gc-page .gc-student-meta__value a:hover {
+    text-decoration: underline;
+}
+
+.gc-page .gc-student-meta__value .text-muted {
+    color: var(--app-muted-color) !important;
+}
+
+@media (max-width: 575.98px) {
+    .gc-page .gc-student-meta__row {
+        grid-template-columns: 6.2rem minmax(0, 1fr);
+        column-gap: 0.65rem;
+    }
+}
+
 .gc-page .badge.bg-light.text-dark {
     color: var(--bs-body-color) !important;
     background-color: rgba(var(--bs-body-color-rgb), 0.07) !important;
@@ -3994,6 +4082,7 @@ footer {
     position: relative;
     overflow: hidden;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1.1rem;
     margin-bottom: 1.35rem;
@@ -4053,6 +4142,56 @@ footer {
     font-weight: 600;
 }
 
+/* Compact financial summary inside the welcome banner: keeps the critical
+   balance visible without adding another full-height card to the dashboard. */
+.sp-page .sp-finance-summary {
+    flex: 0 0 auto;
+    width: min(100%, 22rem);
+    margin-left: auto;
+    padding: 0.8rem 0.95rem;
+    border-radius: 16px;
+    background-color: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    color: #eaf1ff;
+}
+
+.sp-finance-summary-label {
+    color: rgba(214, 226, 255, 0.72);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sp-finance-summary-amount {
+    margin: 0.2rem 0 0.1rem;
+    color: #ffffff;
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.sp-finance-summary-meta {
+    color: rgba(214, 226, 255, 0.78);
+    font-size: 0.76rem;
+}
+
+.sp-finance-summary .progress {
+    height: 6px;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.sp-finance-summary .btn {
+    white-space: nowrap;
+}
+
+@media (max-width: 991.98px) {
+    .sp-page .sp-finance-summary {
+        width: 100%;
+        margin-left: 0;
+    }
+}
+
 @media (max-width: 575.98px) {
     .sp-welcome {
         gap: 0.85rem;
@@ -4098,6 +4237,78 @@ footer {
 
 .sp-factor + .sp-factor {
     margin-top: 0.4rem;
+}
+
+/* The Risk Status card shares a row with the taller Risk Trend card. The
+   snapshot footer anchors the card's bottom instead of leaving a blank void. */
+.sp-page .sp-risk-card > .card-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.sp-page .sp-risk-snapshot {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--app-border-subtle);
+}
+
+.sp-page .sp-risk-snapshot > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.28rem 0;
+    font-size: 0.8rem;
+}
+
+.sp-page .sp-risk-snapshot > div > span:first-child {
+    color: var(--app-muted-color);
+}
+
+.sp-page .sp-risk-snapshot > div > span:last-child {
+    font-weight: 600;
+}
+
+/* Match the Risk Trend card to the same height and let the compact table use
+   the leftover space so the two top cards align at the bottom. */
+.sp-page .sp-risk-trend-card > .card-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.sp-page .sp-risk-trend-card .sp-dashboard-chart {
+    flex-shrink: 0;
+}
+
+.sp-page .sp-risk-trend-list {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.sp-page .sp-risk-trend-list > .table {
+    height: 100%;
+}
+
+.sp-page .sp-dashboard-chart {
+    height: 220px;
+}
+
+.sp-page .sp-dashboard-summary-card > .card-body {
+    padding: 1rem 1.1rem;
+}
+
+.sp-page .sp-dashboard-table > thead > tr > th {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.sp-page .sp-dashboard-table > tbody > tr > td {
+    padding: 0.5rem 0.65rem;
+}
+
+.sp-page .sp-dashboard-table > tbody > tr:last-child > td {
+    border-bottom: 0;
 }
 
 .sp-metrics {

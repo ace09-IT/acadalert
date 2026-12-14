@@ -87,8 +87,10 @@
                             <br>
                             Example: <strong>[high] Tutoring: Twice-weekly tutoring for CSC102 until the grade reaches 75.</strong>
                             <br>
+                            Financial example: <strong>[high] Finance referral: Refer to the Finance Office for a tuition payment plan.</strong>
+                            <br>
                             Keep it short: at most three lines, one step each, in one sentence. There is no need to restate
-                            the grades, attendance or risk level the page already shows.
+                            the grades, attendance, payment status or risk level the page already shows.
                         </small>
                     </div>
                     

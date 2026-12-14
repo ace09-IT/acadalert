@@ -1,0 +1,99 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1720" viewBox="0 0 1400 1720">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/>
+    </marker>
+  </defs>
+  <style>
+    .proc { fill:#cfe2ff; stroke:#1f3d7a; stroke-width:2; }
+    .dec  { fill:#fdf6c8; stroke:#8a7a1e; stroke-width:2; }
+    .term { fill:#1f7a3f; stroke:#14612f; stroke-width:2; }
+    .lbl  { font-family:Arial, Helvetica, sans-serif; font-size:15px; fill:#10233f; text-anchor:middle; }
+    .lbls { font-family:Arial, Helvetica, sans-serif; font-size:13px; fill:#10233f; text-anchor:middle; }
+    .lblw { font-family:Arial, Helvetica, sans-serif; font-size:17px; fill:#ffffff; text-anchor:middle; font-weight:bold; }
+    .edge { stroke:#222222; stroke-width:1.6; fill:none; marker-end:url(#arrow); }
+    .merge { stroke:#222222; stroke-width:1.6; fill:none; }
+    .tag  { font-family:Arial, Helvetica, sans-serif; font-size:13px; fill:#333333; text-anchor:middle; }
+    .tagl { font-family:Arial, Helvetica, sans-serif; font-size:12px; fill:#444444; }
+  </style>
+  <rect x="0" y="0" width="1400" height="1720" fill="#ffffff"/>
+  <ellipse class="term" cx="290" cy="75" rx="80" ry="36"/>
+  <text class="lblw" x="290" y="81">Start</text>
+  <rect class="proc" x="190" y="120" width="220" height="90" rx="4"/>
+  <text class="lbl" x="300" y="170">Login as Administrator</text>
+  <polygon class="dec" points="650,165 790,101 930,165 790,229"/>
+  <text class="lbl" x="790" y="171">Credentials valid?</text>
+  <rect class="proc" x="190" y="280" width="220" height="90" rx="4"/>
+  <text class="lbl" x="300" y="317">Show error,</text>
+  <text class="lbl" x="300" y="339">prompt retry</text>
+  <rect class="proc" x="620" y="380" width="340" height="110" rx="4"/>
+  <text class="lbl" x="790" y="424">View school-wide risk analytics</text>
+  <text class="lbls" x="790" y="450">(dashboard + overdue accounts)</text>
+  <polygon class="dec" points="640,620 790,548 940,620 790,692"/>
+  <text class="lbl" x="790" y="626">Select tasks</text>
+  <rect class="proc" x="300" y="760" width="280" height="110" rx="4"/>
+  <text class="lbl" x="440" y="804">Manage user accounts</text>
+  <text class="lbls" x="440" y="830">(Create / Edit / Delete)</text>
+  <rect class="proc" x="620" y="760" width="280" height="110" rx="4"/>
+  <text class="lbl" x="760" y="800">Configure settings,</text>
+  <text class="lbls" x="760" y="822">risk thresholds</text>
+  <text class="lbls" x="760" y="842">&amp; payment periods</text>
+  <rect class="proc" x="950" y="760" width="320" height="110" rx="4"/>
+  <text class="lbl" x="1110" y="804">Monitor tuition installments</text>
+  <text class="lbls" x="1110" y="830">(Paid / Partial / Unpaid / Overdue)</text>
+  <rect class="proc" x="950" y="930" width="320" height="100" rx="4"/>
+  <text class="lbl" x="1110" y="970">View payment detail:</text>
+  <text class="lbls" x="1110" y="996">4-installment breakdown</text>
+  <polygon class="dec" points="600,1090 760,1016 920,1090 760,1164"/>
+  <text class="lbl" x="760" y="1084">Changes /</text>
+  <text class="lbl" x="760" y="1106">payment valid?</text>
+  <rect class="proc" x="150" y="1180" width="280" height="100" rx="4"/>
+  <text class="lbl" x="290" y="1236">Display validation error</text>
+  <rect class="proc" x="950" y="1180" width="320" height="100" rx="4"/>
+  <text class="lbl" x="1110" y="1220">Save &amp; log action</text>
+  <text class="lbls" x="1110" y="1246">(audit trail + CSV export)</text>
+  <rect class="proc" x="950" y="1330" width="320" height="95" rx="4"/>
+  <text class="lbl" x="1110" y="1366">Export to CSV</text>
+  <text class="lbls" x="1110" y="1392">(payments + audit logs)</text>
+  <rect class="proc" x="560" y="1470" width="300" height="88" rx="4"/>
+  <text class="lbl" x="710" y="1520">Log out</text>
+  <ellipse class="term" cx="710" cy="1650" rx="80" ry="36"/>
+  <text class="lblw" x="710" y="1656">End</text>
+  <path class="edge" d="M290,111 L290,118"/>
+  <path class="edge" d="M410,165 L648,165"/>
+  <path class="edge" d="M700,188 L700,250 L300,250 L300,278"/>
+  <path class="edge" d="M790,229 L790,378"/>
+  <path class="edge" d="M190,325 L155,325 L155,165 L188,165"/>
+  <path class="edge" d="M790,490 L790,546"/>
+  <path class="edge" d="M640,620 L440,620 L440,758"/>
+  <path class="edge" d="M790,692 L790,758"/>
+  <path class="edge" d="M940,620 L1110,620 L1110,758"/>
+  <path class="merge" d="M440,870 L440,950 L760,950"/>
+  <path class="edge" d="M760,870 L760,1014"/>
+  <path class="edge" d="M1110,870 L1110,928"/>
+  <path class="edge" d="M1110,1030 L1110,1071 L880,1071"/>
+  <path class="edge" d="M600,1090 L290,1090 L290,1178"/>
+  <path class="edge" d="M920,1090 L1110,1090 L1110,1178"/>
+  <path class="edge" d="M1110,1280 L1110,1328"/>
+  <path class="edge" d="M950,1377 L70,1377 L70,420 L618,420"/>
+  <path class="edge" d="M150,1230 L110,1230 L110,445 L618,445"/>
+  <path class="edge" d="M960,440 L1330,440 L1330,1514 L862,1514"/>
+  <path class="edge" d="M710,1558 L710,1612"/>
+  <rect x="707" y="231" width="30" height="17" fill="#ffffff"/>
+  <text class="tag" x="722" y="244">No</text>
+  <rect x="795" y="288" width="34" height="17" fill="#ffffff"/>
+  <text class="tag" x="812" y="301">Yes</text>
+  <rect x="526" y="596" width="60" height="17" fill="#ffffff"/>
+  <text class="tag" x="556" y="609">Accounts</text>
+  <rect x="796" y="712" width="56" height="17" fill="#ffffff"/>
+  <text class="tag" x="824" y="725">Settings</text>
+  <rect x="1016" y="596" width="66" height="17" fill="#ffffff"/>
+  <text class="tag" x="1049" y="609">Payments</text>
+  <rect x="436" y="1066" width="30" height="17" fill="#ffffff"/>
+  <text class="tag" x="451" y="1079">No</text>
+  <rect x="1030" y="1096" width="34" height="17" fill="#ffffff"/>
+  <text class="tag" x="1047" y="1109">Yes</text>
+  <text class="tag" x="500" y="1365">Back</text>
+  <text class="tagl" x="128" y="806">Back</text>
+  <text class="tagl" x="1315" y="900" text-anchor="end">Log out</text>
+</svg>

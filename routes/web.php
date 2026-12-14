@@ -351,6 +351,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/dashboard', [StudentDashboardController::class, 'index'])->name('dashboard');
         Route::get('/grades', [StudentDashboardController::class, 'grades'])->name('grades');
         Route::get('/attendance', [StudentDashboardController::class, 'attendance'])->name('attendance');
+        Route::get('/payments', [StudentDashboardController::class, 'payments'])->name('payments');
         Route::get('/counselor', [StudentDashboardController::class, 'counselor'])->name('counselor');
         
         // Alert Acknowledgment

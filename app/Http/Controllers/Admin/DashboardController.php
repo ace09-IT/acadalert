@@ -11,6 +11,7 @@ use App\Repositories\Api\StaffRepository;
 use App\Repositories\Api\StudentRepository;
 use App\Repositories\Local\RiskScoreRepository;
 use App\Rules\ApiExists;
+use App\Services\PaymentInstallmentService;
 use App\Rules\ApiUnique;
 use App\Services\RiskScoringCacheService;
 use App\Services\RiskThresholdService;
@@ -1190,15 +1191,34 @@ class DashboardController extends Controller
             $departmentFilter = $request->input('department', 'all');
             $searchFilter = $request->input('search', '');
             $paymentType = $request->input('payment_type', 'tuition');
+            $installmentPeriod = (string) $request->input('installment_period', 'all');
+            $installmentStatus = (string) $request->input('installment_status', 'all');
+            $periods = config('payments.installment_periods', ['Prelim', 'Midterm', 'Semi-Final', 'Finals']);
 
             $payments = collect();
 
             foreach (app(PaymentRepository::class)->decorated() as $row) {
-                if ($statusFilter !== 'all' && (string) $row->status !== (string) $statusFilter) {
+                $effectiveStatus = (string) ($row->effective_status ?? $row->status);
+
+                if ($statusFilter !== 'all' && $effectiveStatus !== (string) $statusFilter) {
                     continue;
                 }
                 if ($departmentFilter !== 'all' && (string) $row->department_code !== (string) $departmentFilter) {
                     continue;
+                }
+                if ($installmentPeriod !== 'all' || $installmentStatus !== 'all') {
+                    $matchedInstallment = collect($row->installments ?? [])->first(function ($installment) use ($installmentPeriod, $installmentStatus) {
+                        if ($installmentPeriod !== 'all' && ($installment['period'] ?? null) !== $installmentPeriod) {
+                            return false;
+                        }
+
+                        return $installmentStatus === 'all'
+                            || ($installment['status'] ?? null) === $installmentStatus;
+                    });
+
+                    if ($matchedInstallment === null) {
+                        continue;
+                    }
                 }
                 if ($searchFilter !== '') {
                     $haystacks = [$row->first_name, $row->last_name, $row->student_number, $row->student_email];
@@ -1259,6 +1279,9 @@ class DashboardController extends Controller
                 'departmentFilter' => $departmentFilter,
                 'searchFilter' => $searchFilter,
                 'paymentType' => $paymentType,
+                'installmentPeriod' => $installmentPeriod,
+                'installmentStatus' => $installmentStatus,
+                'periods' => $periods,
             ]);
             
         } catch (\Exception $e) {
@@ -1277,8 +1300,10 @@ class DashboardController extends Controller
             // the mock API (json-server has no SUM/COUNT/GROUP BY).
             $rows = app(PaymentRepository::class)->decorated();
 
+            $effective = fn ($row) => (string) ($row->effective_status ?? $row->status);
+
             if ($statusFilter !== 'all') {
-                $rows = $rows->where('status', $statusFilter);
+                $rows = $rows->filter(fn ($row) => $effective($row) === (string) $statusFilter)->values();
             }
             if ($departmentFilter !== 'all') {
                 $rows = $rows->where('department_code', $departmentFilter);
@@ -1286,19 +1311,31 @@ class DashboardController extends Controller
 
             $totalAmount = (float) $rows->sum(fn ($row) => (float) $row->amount);
             $collectedAmount = (float) $rows->sum(fn ($row) => (float) $row->paid_amount);
-            $overdueAmount = (float) $rows->where('status', 'Overdue')->sum(fn ($row) => (float) $row->balance);
+            $overdueAmount = (float) $rows
+                ->filter(fn ($row) => $effective($row) === 'Overdue')
+                ->sum(fn ($row) => (float) ($row->effective_balance ?? $row->balance));
             $outstandingAmount = (float) $rows
-                ->whereIn('status', ['Unpaid', 'Partial', 'Overdue'])
-                ->sum(fn ($row) => (float) $row->balance);
+                ->filter(fn ($row) => in_array($effective($row), ['Unpaid', 'Partial', 'Overdue'], true))
+                ->sum(fn ($row) => (float) ($row->effective_balance ?? $row->balance));
 
             $totalCount = $rows->count();
-            $paidCount = $rows->where('status', 'Paid')->count();
-            $partialCount = $rows->where('status', 'Partial')->count();
-            $unpaidCount = $rows->where('status', 'Unpaid')->count();
-            $overdueCount = $rows->where('status', 'Overdue')->count();
+            $paidCount = $rows->filter(fn ($row) => $effective($row) === 'Paid')->count();
+            $partialCount = $rows->filter(fn ($row) => $effective($row) === 'Partial')->count();
+            $unpaidCount = $rows->filter(fn ($row) => $effective($row) === 'Unpaid')->count();
+            $overdueCount = $rows->filter(fn ($row) => $effective($row) === 'Overdue')->count();
             $collectionRate = $totalAmount > 0 ? round(($collectedAmount / $totalAmount) * 100, 1) : 0;
             
+            $installmentCounts = [];
+            foreach ($rows as $row) {
+                foreach (($row->installments ?? []) as $installment) {
+                    $period = (string) ($installment['period'] ?? 'Unspecified');
+                    $status = (string) ($installment['status'] ?? 'Unpaid');
+                    $installmentCounts[$period][$status] = ($installmentCounts[$period][$status] ?? 0) + 1;
+                }
+            }
+
             return [
+                'installment_counts' => $installmentCounts,
                 'total_amount' => $totalAmount,
                 'collected_amount' => $collectedAmount,
                 'overdue_amount' => $overdueAmount,
@@ -1340,11 +1377,11 @@ class DashboardController extends Controller
                         'total_students' => $rows->count(),
                         'total_amount' => (float) $rows->sum(fn ($row) => (float) $row->amount),
                         'collected_amount' => (float) $rows->sum(fn ($row) => (float) $row->paid_amount),
-                        'outstanding_amount' => (float) $rows->sum(fn ($row) => (float) $row->balance),
-                        'paid_count' => $rows->where('status', 'Paid')->count(),
-                        'overdue_count' => $rows->where('status', 'Overdue')->count(),
-                        'unpaid_count' => $rows->where('status', 'Unpaid')->count(),
-                        'partial_count' => $rows->where('status', 'Partial')->count(),
+                        'outstanding_amount' => (float) $rows->sum(fn ($row) => (float) ($row->effective_balance ?? $row->balance)),
+                        'paid_count' => $rows->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Paid')->count(),
+                        'overdue_count' => $rows->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Overdue')->count(),
+                        'unpaid_count' => $rows->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Unpaid')->count(),
+                        'partial_count' => $rows->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Partial')->count(),
                     ];
                 })
                 ->sortKeys()
@@ -1361,7 +1398,7 @@ class DashboardController extends Controller
             $today = $this->databaseToday();
 
             return app(PaymentRepository::class)->decorated()
-                ->where('status', 'Overdue')
+                ->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Overdue')
                 ->sort(function ($a, $b) {
                     $cmp = strcmp((string) $a->due_date, (string) $b->due_date);
 
@@ -1371,6 +1408,8 @@ class DashboardController extends Controller
                 ->map(function ($row) use ($today) {
                     $summary = clone $row;
                     $summary->email = $row->student_email;
+                    $summary->balance = (float) ($row->effective_balance ?? $row->balance);
+                    $summary->blocked_period = $row->blocked_period ?? null;
                     $summary->days_overdue = $this->datediff($today, (string) $row->due_date);
 
                     return $summary;
@@ -1461,7 +1500,8 @@ public function viewPayment(int $id)
         
         $payment->amount = (float) $payment->amount;
         $payment->paid_amount = (float) $payment->paid_amount;
-        $payment->balance = (float) $payment->balance;
+        $payment->balance = (float) ($payment->effective_balance ?? $payment->balance);
+        $payment->status = (string) ($payment->effective_status ?? $payment->status);
         
         return response()->json(['success' => true, 'payment' => $payment]);
         
@@ -1471,7 +1511,7 @@ public function viewPayment(int $id)
     }
 }
 
-public function getPaymentInfo($id)
+public function getPaymentInfo(Request $request, $id)
 {
     $debug = [
         'method' => 'getPaymentInfo',
@@ -1494,11 +1534,30 @@ public function getPaymentInfo($id)
             ? app(StudentRepository::class)->find($paymentRow->student_id)
             : null;
 
+        $period = trim((string) $request->query('period', ''));
+
+        $installment = DB::table('payment_installments')
+            ->where('payment_id', $id)
+            ->when($period !== '', fn ($query) => $query->where('installment_period', $period))
+            ->when($period === '', fn ($query) => $query->where('balance', '>', 0))
+            ->orderBy('installment_order')
+            ->first();
+
+        if ($installment === null) {
+            $installment = DB::table('payment_installments')
+                ->where('payment_id', $id)
+                ->orderBy('installment_order')
+                ->first();
+        }
+
         $payment = null;
 
         if ($paymentRow !== null && $student !== null) {
             $payment = (object) [
-                'balance' => $paymentRow->balance,
+                'balance' => $installment !== null ? $installment->balance : $paymentRow->balance,
+                'overall_balance' => $paymentRow->balance,
+                'period' => $installment->installment_period ?? null,
+                'installment_id' => $installment->id ?? null,
                 'first_name' => $student->first_name,
                 'last_name' => $student->last_name,
             ];
@@ -1514,6 +1573,10 @@ public function getPaymentInfo($id)
             ], 404);
         }
 
+        $permitStatus = $installment !== null
+            ? app(PaymentInstallmentService::class)->permitStatus((array) $installment)
+            : null;
+
         $debug['payment_found'] = true;
         $debug['student_name'] = $payment->first_name . ' ' . $payment->last_name;
         $debug['balance'] = (float) $payment->balance;
@@ -1524,6 +1587,10 @@ public function getPaymentInfo($id)
             'success' => true,
             'student_name' => $payment->first_name . ' ' . $payment->last_name,
             'balance' => (float) $payment->balance,
+            'overall_balance' => (float) $payment->overall_balance,
+            'period' => $payment->period,
+            'installment_id' => $payment->installment_id,
+            'permit_status' => $permitStatus,
             'debug' => $debug,
         ]);
 
@@ -1563,6 +1630,7 @@ public function recordPayment(Request $request, $id)
             $validated = $request->validate([
                 'amount' => 'required|numeric|min:0.01',
                 'payment_date' => 'required|date',
+                'installment_period' => 'nullable|string|in:Prelim,Midterm,Semi-Final,Finals',
                 'reference' => 'nullable|string|max:50',
                 'notes' => 'nullable|string|max:500',
             ]);
@@ -1617,23 +1685,77 @@ public function recordPayment(Request $request, $id)
         }
 
         try {
-            $newPaidAmount = (float) $payment->paid_amount + (float) $request->amount;
-            $newBalance = (float) $payment->amount - $newPaidAmount;
-            
-            if ($newBalance <= 0.01) {
-                $newStatus = 'Paid';
-            } elseif ($newPaidAmount > 0) {
-                $newStatus = 'Partial';
+            $period = trim((string) $request->input('installment_period', ''));
+
+            $installment = null;
+
+            if ($period !== '') {
+                $installment = DB::table('payment_installments')
+                    ->where('payment_id', $id)
+                    ->where('installment_period', $period)
+                    ->first();
+
+                if ($installment === null) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "No {$period} installment exists for this payment plan.",
+                        'debug' => $debug,
+                    ], 422);
+                }
             } else {
-                $newStatus = 'Unpaid';
+                $installment = DB::table('payment_installments')
+                    ->where('payment_id', $id)
+                    ->where('balance', '>', 0)
+                    ->orderBy('installment_order')
+                    ->first()
+                    ?? DB::table('payment_installments')
+                        ->where('payment_id', $id)
+                        ->orderBy('installment_order')
+                        ->first();
             }
+
+            $targetAmount = $installment !== null
+                ? (float) $installment->amount
+                : (float) $payment->amount;
+            $targetPaid = $installment !== null
+                ? (float) $installment->paid_amount
+                : (float) $payment->paid_amount;
+            $targetDueDate = $installment->due_date ?? $payment->due_date ?? null;
+
+            $newPaidAmount = $targetPaid + (float) $request->amount;
+
+            if ($newPaidAmount > $targetAmount + 0.01) {
+                $remaining = max(0, $targetAmount - $targetPaid);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment exceeds the selected installment balance. Remaining balance: '
+                        . number_format($remaining, 2) . '.',
+                    'debug' => $debug,
+                ], 422);
+            }
+
+            $newBalance = max(0, $targetAmount - $newPaidAmount);
+            $service = app(PaymentInstallmentService::class);
+
+            $newStatus = $service->statusFor($targetAmount, $newPaidAmount, $targetDueDate);
+            $oldStatus = $installment->status ?? $payment->status;
+
+            $debug['installment'] = $installment !== null ? [
+                'id' => $installment->id,
+                'period' => $installment->installment_period,
+                'amount' => (float) $installment->amount,
+                'paid_amount' => (float) $installment->paid_amount,
+                'balance' => (float) $installment->balance,
+                'status' => $installment->status,
+            ] : null;
             
             $debug['calculations'] = [
-                'old_paid' => (float) $payment->paid_amount,
+                'old_paid' => $targetPaid,
                 'new_paid' => $newPaidAmount,
-                'old_balance' => (float) $payment->balance,
+                'old_balance' => $installment !== null ? (float) $installment->balance : (float) $payment->balance,
                 'new_balance' => $newBalance,
-                'old_status' => $payment->status,
+                'old_status' => $oldStatus,
                 'new_status' => $newStatus,
             ];
             Log::info('[RecordPayment] Calculations completed', $debug);
@@ -1659,11 +1781,39 @@ public function recordPayment(Request $request, $id)
             DB::beginTransaction();
             $debug['transaction_started'] = true;
 
-            $updated = DB::table('payments')
+            $updated = 0;
+            $overallPaid = $newPaidAmount;
+            $overallBalance = $newBalance;
+            $overallStatus = $newStatus;
+
+            if ($installment !== null) {
+                $updated = DB::table('payment_installments')
+                    ->where('id', $installment->id)
+                    ->update([
+                        'paid_amount' => $newPaidAmount,
+                        'status' => $newStatus,
+                        'last_payment_date' => $request->payment_date,
+                        'updated_at' => now(),
+                        'updated_by' => auth()->id(),
+                    ]);
+
+                $this->mirror->updatedFromLocal('payment_installments', $installment->id);
+
+                $installmentRows = DB::table('payment_installments')
+                    ->where('payment_id', $id)
+                    ->orderBy('installment_order')
+                    ->get();
+
+                $overallPaid = (float) $installmentRows->sum('paid_amount');
+                $overallBalance = (float) $installmentRows->sum('balance');
+                $overallStatus = $service->aggregateStatus($installmentRows);
+            }
+
+            $updated += DB::table('payments')
                 ->where('id', $id)
                 ->update([
-                    'paid_amount' => $newPaidAmount,
-                    'status' => $newStatus,
+                    'paid_amount' => $overallPaid,
+                    'status' => $overallStatus,
                     'last_payment_date' => $request->payment_date,
                     'updated_at' => now(),
                     'updated_by' => auth()->id(),
@@ -1673,14 +1823,17 @@ public function recordPayment(Request $request, $id)
 
             $debug['payment_update'] = [
                 'rows_affected' => $updated,
-                'query' => 'UPDATE payments SET paid_amount = ?, balance = ?, status = ?, last_payment_date = ?, updated_at = ?, updated_by = ? WHERE id = ?',
+                'overall_paid' => $overallPaid,
+                'overall_balance' => $overallBalance,
+                'overall_status' => $overallStatus,
             ];
             Log::info('[RecordPayment] Payment updated', $debug);
 
             $historyId = DB::table('payment_history')->insertGetId([
                 'payment_id' => $id,
+                'payment_installment_id' => $installment->id ?? null,
                 'action' => 'Payment Received',
-                'old_status' => $payment->status,
+                'old_status' => $oldStatus,
                 'new_status' => $newStatus,
                 'amount_changed' => (float) $request->amount,
                 'performed_by' => auth()->id(),
@@ -1710,6 +1863,9 @@ public function recordPayment(Request $request, $id)
                 'message' => 'Payment recorded successfully.',
                 'new_balance' => max(0, $newBalance),
                 'new_status' => $newStatus,
+                'new_overall_balance' => max(0, $overallBalance),
+                'new_overall_status' => $overallStatus,
+                'installment_period' => $installment->installment_period ?? null,
                 'debug' => $debug,
             ]);
 
@@ -1777,7 +1933,7 @@ public function exportPayments(Request $request)
         $payments = app(PaymentRepository::class)->decorated();
 
         if ($statusFilter !== 'all') {
-            $payments = $payments->where('status', $statusFilter);
+            $payments = $payments->filter(fn ($row) => ($row->effective_status ?? $row->status) === (string) $statusFilter);
         }
 
         if ($departmentFilter !== 'all') {
@@ -1821,11 +1977,26 @@ public function exportPayments(Request $request)
             'Balance',
             'Status',
             'Due Date',
-            'Last Payment Date'
+            'Last Payment Date',
+            'Prelim Status', 'Prelim Balance',
+            'Midterm Status', 'Midterm Balance',
+            'Semi-Final Status', 'Semi-Final Balance',
+            'Finals Status', 'Finals Balance'
         ]);
         
         foreach ($payments as $payment) {
-            fputcsv($handle, [
+            $installments = collect($payment->installments ?? [])->keyBy('period');
+
+            $periodColumns = [];
+            foreach (['Prelim', 'Midterm', 'Semi-Final', 'Finals'] as $period) {
+                $installment = $installments->get($period);
+                $periodColumns[] = $installment['status'] ?? '—';
+                $periodColumns[] = $installment !== null
+                    ? number_format((float) ($installment['balance'] ?? 0), 2)
+                    : '—';
+            }
+
+            fputcsv($handle, array_merge([
                 $payment->student_number,
                 $payment->first_name,
                 $payment->last_name,
@@ -1835,11 +2006,11 @@ public function exportPayments(Request $request)
                 $payment->fee_type,
                 number_format($payment->amount, 2),
                 number_format($payment->paid_amount, 2),
-                number_format($payment->balance, 2),
-                $payment->status,
+                number_format($payment->effective_balance ?? $payment->balance, 2),
+                $payment->effective_status ?? $payment->status,
                 $payment->due_date,
-                $payment->last_payment_date ?? 'N/A'
-            ]);
+                $payment->last_payment_date ?? 'N/A',
+            ], $periodColumns));
         }
         
         rewind($handle);
@@ -2123,7 +2294,9 @@ public function exportPayments(Request $request)
             'resolved_cases' => DB::table('cases')->where('status', 'Resolved')->count(),
             'total_payments' => (float) $payments->sum(fn ($row) => (float) $row->amount),
             'collected_payments' => (float) $payments->sum(fn ($row) => (float) $row->paid_amount),
-            'overdue_payments' => $payments->where('status', 'Overdue')->count(),
+            'overdue_payments' => app(PaymentRepository::class)->decorated()
+                ->filter(fn ($row) => ($row->effective_status ?? $row->status) === 'Overdue')
+                ->count(),
         ];
     }
 

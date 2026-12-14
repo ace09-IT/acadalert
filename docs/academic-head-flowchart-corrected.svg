@@ -1,0 +1,104 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1900" viewBox="0 0 1400 1900">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/>
+    </marker>
+  </defs>
+  <style>
+    .proc { fill:#cfe2ff; stroke:#1f3d7a; stroke-width:2; }
+    .dec  { fill:#fdf6c8; stroke:#8a7a1e; stroke-width:2; }
+    .term { fill:#1f7a3f; stroke:#14612f; stroke-width:2; }
+    .lbl  { font-family:Arial, Helvetica, sans-serif; font-size:15px; fill:#10233f; text-anchor:middle; }
+    .lbls { font-family:Arial, Helvetica, sans-serif; font-size:13px; fill:#10233f; text-anchor:middle; }
+    .lblw { font-family:Arial, Helvetica, sans-serif; font-size:17px; fill:#ffffff; text-anchor:middle; font-weight:bold; }
+    .edge { stroke:#222222; stroke-width:1.6; fill:none; marker-end:url(#arrow); }
+    .tag  { font-family:Arial, Helvetica, sans-serif; font-size:13px; fill:#333333; text-anchor:middle; }
+    .tagl { font-family:Arial, Helvetica, sans-serif; font-size:12px; fill:#444444; }
+  </style>
+  <rect x="0" y="0" width="1400" height="1900" fill="#ffffff"/>
+  <ellipse class="term" cx="190" cy="60" rx="78" ry="36"/>
+  <text class="lblw" x="190" y="66">Start</text>
+  <rect class="proc" x="90" y="115" width="200" height="85" rx="4"/>
+  <text class="lbl" x="190" y="162">Login as Academic Head</text>
+  <polygon class="dec" points="395,157 520,95 645,157 520,219"/>
+  <text class="lbl" x="520" y="163">Credentials valid?</text>
+  <rect class="proc" x="90" y="280" width="200" height="85" rx="4"/>
+  <text class="lbl" x="190" y="315">Show error,</text>
+  <text class="lbl" x="190" y="337">prompt retry</text>
+  <rect class="proc" x="370" y="310" width="300" height="100" rx="4"/>
+  <text class="lbl" x="520" y="352">View department dashboard</text>
+  <text class="lbls" x="520" y="378">(Flagged students + payment status)</text>
+  <polygon class="dec" points="850,230 980,170 1110,230 980,290"/>
+  <text class="lbl" x="980" y="223">Grading period</text>
+  <text class="lbl" x="980" y="245">ended?</text>
+  <rect class="proc" x="830" y="340" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="378">Run AI Risk Scoring Engine</text>
+  <text class="lbls" x="980" y="404">(Grades + attendance + payment)</text>
+  <rect class="proc" x="830" y="480" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="512">Student classified as</text>
+  <text class="lbls" x="980" y="538">Low / Moderate / High + payment flag</text>
+  <rect class="proc" x="830" y="620" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="652">View Basis:</text>
+  <text class="lbls" x="980" y="678">Financial snapshot (read-only)</text>
+  <polygon class="dec" points="840,800 980,730 1120,800 980,870"/>
+  <text class="lbl" x="980" y="793">High risk OR</text>
+  <text class="lbl" x="980" y="815">tuition Overdue?</text>
+  <rect class="proc" x="830" y="920" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="952">Review intervention</text>
+  <text class="lbls" x="980" y="978">recommendation + finance referral</text>
+  <rect class="proc" x="830" y="1060" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="1092">Escalate case to</text>
+  <text class="lbl" x="980" y="1118">Guidance Counselor</text>
+  <rect class="proc" x="830" y="1200" width="300" height="90" rx="4"/>
+  <text class="lbl" x="980" y="1232">Continue monitoring</text>
+  <text class="lbl" x="980" y="1258">progress</text>
+  <rect class="proc" x="300" y="1400" width="300" height="95" rx="4"/>
+  <text class="lbl" x="450" y="1434">Generate end-of-term</text>
+  <text class="lbls" x="450" y="1460">risk report (cached PDF)</text>
+  <rect class="proc" x="700" y="1400" width="320" height="95" rx="4"/>
+  <text class="lbl" x="860" y="1434">Pre-render &amp; cache</text>
+  <text class="lbls" x="860" y="1460">report PDF (print / download)</text>
+  <rect class="proc" x="100" y="1620" width="240" height="85" rx="4"/>
+  <text class="lbl" x="220" y="1672">Log out</text>
+  <ellipse class="term" cx="220" cy="1785" rx="78" ry="36"/>
+  <text class="lblw" x="220" y="1791">End</text>
+  <path class="edge" d="M190,96 L190,113"/>
+  <path class="edge" d="M290,157 L393,157"/>
+  <path class="edge" d="M450,184 L450,250 L190,250 L190,278"/>
+  <path class="edge" d="M520,219 L520,308"/>
+  <path class="edge" d="M90,322 L55,322 L55,157 L88,157"/>
+  <path class="edge" d="M670,350 L760,350 L760,230 L848,230"/>
+  <path class="edge" d="M980,290 L980,338"/>
+  <path class="edge" d="M980,430 L980,478"/>
+  <path class="edge" d="M980,570 L980,618"/>
+  <path class="edge" d="M980,710 L980,728"/>
+  <path class="edge" d="M980,870 L980,918"/>
+  <path class="edge" d="M980,1010 L980,1058"/>
+  <path class="edge" d="M980,1150 L980,1198"/>
+  <path class="edge" d="M1120,800 L1240,800 L1240,1220 L1132,1220"/>
+  <path class="edge" d="M1110,230 L1300,230 L1300,1270 L1132,1270"/>
+  <path class="edge" d="M830,1245 L760,1245 L760,390 L672,390"/>
+  <path class="edge" d="M430,410 L430,1398"/>
+  <path class="edge" d="M500,1398 L500,412"/>
+  <path class="edge" d="M600,1447 L698,1447"/>
+  <path class="edge" d="M860,1495 L860,1662 L342,1662"/>
+  <path class="edge" d="M370,395 L45,395 L45,1662 L98,1662"/>
+  <path class="edge" d="M220,1705 L220,1747"/>
+  <rect x="456" y="232" width="32" height="17" fill="#ffffff"/>
+  <text class="tag" x="472" y="245">No</text>
+  <rect x="524" y="252" width="34" height="16" fill="#ffffff"/>
+  <text class="tag" x="541" y="265">Yes</text>
+  <rect x="985" y="300" width="34" height="16" fill="#ffffff"/>
+  <text class="tag" x="1002" y="313">Yes</text>
+  <rect x="1313" y="239" width="34" height="17" fill="#ffffff"/>
+  <text class="tag" x="1330" y="252">No</text>
+  <rect x="985" y="880" width="34" height="16" fill="#ffffff"/>
+  <text class="tag" x="1002" y="893">Yes</text>
+  <rect x="1248" y="776" width="32" height="16" fill="#ffffff"/>
+  <text class="tag" x="1264" y="789">No</text>
+  <text class="tag" x="792" y="690">Back</text>
+  <text class="tagl" x="58" y="700">Log out</text>
+  <text class="tagl" x="418" y="655" text-anchor="end">Reports module</text>
+  <text class="tagl" x="418" y="672" text-anchor="end">(grading period ended)</text>
+  <text class="tagl" x="512" y="660">Back</text>
+</svg>

@@ -45,7 +45,9 @@ class DatabaseSeeder extends Seeder
         
         $this->call(AlertAcknowledgmentsTableSeeder::class);
         
+        $this->call(PaymentScheduleSeeder::class);
         $this->call(PaymentsTableSeeder::class);
+        $this->call(PaymentInstallmentsTableSeeder::class);
         $this->call(PaymentHistoryTableSeeder::class);
         
         $this->call(AuditLogsTableSeeder::class);

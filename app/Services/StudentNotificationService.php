@@ -22,6 +22,7 @@ class StudentNotificationService
         'priority_update' => 'Your case priority has been updated.',
         'case_resolved' => 'Your case has been resolved!',
         'case_reopened' => 'Your case has been reopened.',
+        'financial_risk' => 'Your tuition balance is overdue. Please contact the Finance Office or your guidance counselor.',
     ];
 
     protected array $cache = [];

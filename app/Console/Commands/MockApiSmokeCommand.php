@@ -200,6 +200,7 @@ class MockApiSmokeCommand extends Command
                 '/student/dashboard',
                 '/student/grades',
                 '/student/attendance',
+                '/student/payments',
                 '/student/counselor',
                 '/student/recommendations',
                 '/student/recommendations/pending-count',

@@ -48,6 +48,12 @@
         default => 'secondary',
     };
 
+    // The Risk Status card fills the height of the Risk Trend card beside it.
+    // This snapshot footer uses only the trend rows the controller already sent.
+    $riskRows = $riskTrend['rows'] ?? [];
+    $previousScore = count($riskRows) > 1 ? $riskRows[count($riskRows) - 2]['score'] : null;
+    $scoreChange = $riskTrend['delta'] ?? null;
+
     // The greeting's first name. The student record is authoritative; the account
     // name is the fallback, so the line is never empty.
     $firstName = trim((string) ($studentInfo->first_name ?? ''));
@@ -69,11 +75,13 @@
             <strong>{{ $currentPeriod }} {{ $schoolYear }}</strong>.
         </p>
     </div>
+
+    @include('student.partials.financial-overview', ['payment' => $payment])
 </div>
 
 <div class="row ah-reveal" style="--ah-i: 1;">
     <div class="col-lg-5 mb-4">
-        <div class="card h-100 ah-glow border-{{ $levelTone }}">
+        <div class="card h-100 ah-glow border-{{ $levelTone }} sp-risk-card">
             <div class="card-header">
                 <i class="fas fa-shield-alt text-primary"></i> Risk Status
                 <span class="badge bg-primary ms-2">{{ $currentPeriod }} {{ $schoolYear }}</span>
@@ -112,12 +120,29 @@
                         </div>
                     @endforelse
                 </div>
+
+                <div class="sp-risk-snapshot mt-auto">
+                    <div>
+                        <span>Periods scored</span>
+                        <span>{{ count($riskRows) }}</span>
+                    </div>
+                    <div>
+                        <span>Previous score</span>
+                        <span>{{ $previousScore ?? '—' }}</span>
+                    </div>
+                    <div>
+                        <span>Change</span>
+                        <span class="{{ $scoreChange === null ? 'text-muted' : ($scoreChange > 0 ? 'text-danger' : ($scoreChange < 0 ? 'text-success' : 'text-muted')) }}">
+                            {{ $scoreChange === null ? '—' : ($scoreChange > 0 ? '+' : '') . $scoreChange }}
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
     <div class="col-lg-7 mb-4">
-        <div class="card h-100 ah-glow">
+        <div class="card h-100 ah-glow sp-risk-trend-card">
             <div class="card-header">
                 <i class="fas fa-chart-line text-primary"></i> Risk Trend
                 <small class="text-muted ms-2">score by grading period</small>
@@ -125,13 +150,13 @@
             <div class="card-body">
 
                 {{-- CHANGED: Let the shared responsive chart stage control height. --}}
-                <div class="chart-container">
+                <div class="chart-container sp-dashboard-chart">
                     <canvas id="studentRiskTrendChart"></canvas>
                 </div>
 
                 @if(count($riskTrend['rows']) > 0)
-                    <div class="table-responsive mt-3">
-                        <table class="table table-sm mb-0">
+                    <div class="table-responsive mt-2 sp-risk-trend-list">
+                        <table class="table table-sm mb-0 sp-dashboard-table">
                             <thead>
                                 <tr>
                                     <th>Period</th>
@@ -179,7 +204,7 @@
 
 <div class="row ah-reveal" style="--ah-i: 2;">
     <div class="col-lg-7 mb-4">
-        <div class="card h-100 ah-glow">
+        <div class="card h-100 ah-glow sp-dashboard-summary-card">
             <div class="card-header">
                 <i class="fas fa-book text-primary"></i> Grades Summary
                 <span class="badge bg-primary ms-2">{{ $currentPeriod }} {{ $schoolYear }}</span>
@@ -187,7 +212,7 @@
                    class="btn btn-sm btn-outline-primary float-end">Full grades</a>
             </div>
             <div class="card-body d-flex flex-column">
-                <div class="row text-center mb-3 sp-metrics">
+                <div class="row text-center mb-2 sp-metrics">
                     <div class="col-4">
                         <div class="text-muted small text-uppercase">Average</div>
                         <div class="fw-bold fs-4 {{ $gradeSummary['average'] === null ? 'text-muted' : ($gradeSummary['average'] < 75 ? 'text-danger' : ($gradeSummary['average'] < 80 ? 'text-warning' : 'text-success')) }}">
@@ -215,12 +240,12 @@
                 @endif
 
                 {{-- CHANGED: Keep the grade chart sizing consistent across breakpoints. --}}
-                <div class="chart-container flex-shrink-0">
+                <div class="chart-container flex-shrink-0 sp-dashboard-chart">
                     <canvas id="subjectGradesChart"></canvas>
                 </div>
 
-                <div class="table-responsive mt-3 sp-grades-list">
-                    <table class="table table-sm mb-0">
+                <div class="table-responsive mt-2 sp-grades-list">
+                    <table class="table table-sm mb-0 sp-dashboard-table">
                         <thead>
                             <tr>
                                 <th>Subject</th>
@@ -264,7 +289,7 @@
         </div>
     </div>
     <div class="col-lg-5 mb-4">
-        <div class="card h-100 ah-glow">
+        <div class="card h-100 ah-glow sp-dashboard-summary-card">
             <div class="card-header">
                 <i class="fas fa-clipboard-check text-primary"></i> Attendance Summary
                 <span class="badge bg-primary ms-2">{{ $currentPeriod }}</span>
@@ -276,7 +301,7 @@
                     $attendanceRate = (float) ($attendanceSummary->overall_attendance ?? 0);
                 @endphp
 
-                <div class="sp-rate text-center mb-3">
+                <div class="sp-rate text-center mb-2">
                     <div class="display-6 fw-bold {{ $attendanceRate < 75 ? 'text-danger' : ($attendanceRate < 85 ? 'text-warning' : 'text-success') }}">
                         {{ round($attendanceRate) }}%
                     </div>
@@ -311,8 +336,8 @@
                 @endif
 
                 @if($attendanceBreakdown->count() > 0)
-                    <div class="table-responsive mt-3 sp-attendance-list">
-                        <table class="table table-sm mb-0">
+                    <div class="table-responsive mt-2 sp-attendance-list">
+                        <table class="table table-sm mb-0 sp-dashboard-table">
                             <thead>
                                 <tr>
                                     <th>Subject</th>

@@ -9,6 +9,7 @@ use App\Repositories\Api\CalendarRepository;
 use App\Repositories\Api\GradeRepository;
 use App\Repositories\Local\CaseRepository;
 use App\Repositories\Local\RiskScoreRepository;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -761,42 +762,39 @@ class MockApiVerifyCommand extends Command
 
         $sumColumns = ['total_amount', 'collected_amount', 'outstanding_amount'];
 
-        $referenceSummary = DB::table('payments')
+        $paymentRows = DB::table('payments')
             ->join('students', 'payments.student_id', '=', 'students.id')
             ->join('blocks', 'students.block_id', '=', 'blocks.id')
             ->join('year_levels', 'blocks.year_level_id', '=', 'year_levels.id')
             ->join('programs', 'year_levels.program_id', '=', 'programs.id')
             ->join('departments', 'programs.department_id', '=', 'departments.id')
-            ->select(
-                'departments.code as department',
-                DB::raw('COUNT(*) as total_students'),
-                DB::raw('SUM(payments.amount) as total_amount'),
-                DB::raw('SUM(payments.paid_amount) as collected_amount'),
-                DB::raw('SUM(payments.balance) as outstanding_amount'),
-                DB::raw('SUM(CASE WHEN payments.status = "Paid" THEN 1 ELSE 0 END) as paid_count'),
-                DB::raw('SUM(CASE WHEN payments.status = "Overdue" THEN 1 ELSE 0 END) as overdue_count'),
-                DB::raw('SUM(CASE WHEN payments.status = "Unpaid" THEN 1 ELSE 0 END) as unpaid_count'),
-                DB::raw('SUM(CASE WHEN payments.status = "Partial" THEN 1 ELSE 0 END) as partial_count')
-            )
-            ->groupBy('departments.code')
-            ->orderBy('departments.code')
-            ->get()
-            ->map(function ($row) use ($sumColumns) {
+            ->select('payments.id', 'payments.amount', 'payments.paid_amount', 'payments.balance', 'payments.status', 'departments.code as department')
+            ->get();
+
+        $statuses = $this->paymentEffectiveStatusMap();
+
+        $referenceSummary = $paymentRows
+            ->groupBy('department')
+            ->map(function ($rows, $department) use ($statuses, $sumColumns) {
+                $effective = fn ($row) => $statuses[(int) $row->id] ?? (string) $row->status;
+
                 $out = [
-                    'department' => $row->department,
-                    'total_students' => (int) $row->total_students,
-                    'paid_count' => (int) $row->paid_count,
-                    'overdue_count' => (int) $row->overdue_count,
-                    'unpaid_count' => (int) $row->unpaid_count,
-                    'partial_count' => (int) $row->partial_count,
+                    'department' => $department,
+                    'total_students' => $rows->count(),
+                    'paid_count' => $rows->filter(fn ($row) => $effective($row) === 'Paid')->count(),
+                    'overdue_count' => $rows->filter(fn ($row) => $effective($row) === 'Overdue')->count(),
+                    'unpaid_count' => $rows->filter(fn ($row) => $effective($row) === 'Unpaid')->count(),
+                    'partial_count' => $rows->filter(fn ($row) => $effective($row) === 'Partial')->count(),
                 ];
 
-                foreach ($sumColumns as $key) {
-                    $out[$key] = number_format((float) $row->{$key}, 2, '.', '');
-                }
+                $out['total_amount'] = number_format((float) $rows->sum(fn ($row) => (float) $row->amount), 2, '.', '');
+                $out['collected_amount'] = number_format((float) $rows->sum(fn ($row) => (float) $row->paid_amount), 2, '.', '');
+                $out['outstanding_amount'] = number_format((float) $rows->sum(fn ($row) => (float) $row->balance), 2, '.', '');
 
                 return $out;
             })
+            ->sortKeys()
+            ->values()
             ->all();
 
         $apiSummary = $this->callProtected($controller, 'getDepartmentPaymentSummary', [])
@@ -831,27 +829,25 @@ class MockApiVerifyCommand extends Command
         array $referenceStats,
         array $referenceSummary
     ): array {
+        $statuses = $this->paymentEffectiveStatusMap();
+        $today = Carbon::now()->startOfDay();
+
         $referenceOverdue = DB::table('payments')
-            ->join('students', 'payments.student_id', '=', 'students.id')
-            ->join('blocks', 'students.block_id', '=', 'blocks.id')
-            ->join('year_levels', 'blocks.year_level_id', '=', 'year_levels.id')
-            ->join('programs', 'year_levels.program_id', '=', 'programs.id')
-            ->join('departments', 'programs.department_id', '=', 'departments.id')
-            ->where('payments.status', 'Overdue')
-            ->select(
-                'payments.id',
-                'payments.due_date',
-                DB::raw('DATEDIFF(CURDATE(), payments.due_date) as days_overdue')
-            )
-            ->orderBy('payments.due_date')
-            ->orderBy('payments.id')
-            ->limit(10)
+            ->select('id', 'due_date', 'balance', 'status')
             ->get()
+            ->filter(fn ($row) => ($statuses[(int) $row->id] ?? (string) $row->status) === 'Overdue')
+            ->sort(function ($a, $b) {
+                $cmp = strcmp((string) $a->due_date, (string) $b->due_date);
+
+                return $cmp !== 0 ? $cmp : ((int) $a->id <=> (int) $b->id);
+            })
+            ->take(10)
             ->map(fn ($row) => [
                 'id' => (int) $row->id,
                 'due_date' => (string) $row->due_date,
-                'days_overdue' => (int) $row->days_overdue,
+                'days_overdue' => (int) Carbon::parse((string) $row->due_date)->startOfDay()->diffInDays($today),
             ])
+            ->values()
             ->all();
 
         $apiOverdue = $this->callProtected($controller, 'getOverdueSummary', [])
@@ -877,35 +873,76 @@ class MockApiVerifyCommand extends Command
 
     protected function referencePaymentStats($statusFilter, $departmentFilter): array
     {
-        $query = DB::table('payments')
+        $rows = DB::table('payments')
             ->join('students', 'payments.student_id', '=', 'students.id')
             ->join('blocks', 'students.block_id', '=', 'blocks.id')
             ->join('year_levels', 'blocks.year_level_id', '=', 'year_levels.id')
             ->join('programs', 'year_levels.program_id', '=', 'programs.id')
-            ->join('departments', 'programs.department_id', '=', 'departments.id');
+            ->join('departments', 'programs.department_id', '=', 'departments.id')
+            ->select('payments.id', 'payments.amount', 'payments.paid_amount', 'payments.balance', 'payments.status', 'departments.code as department')
+            ->when($departmentFilter !== 'all', fn ($query) => $query->where('departments.code', $departmentFilter))
+            ->get();
+
+        $statuses = $this->paymentEffectiveStatusMap();
+        $effective = fn ($row) => $statuses[(int) $row->id] ?? (string) $row->status;
 
         if ($statusFilter !== 'all') {
-            $query->where('payments.status', $statusFilter);
-        }
-        if ($departmentFilter !== 'all') {
-            $query->where('departments.code', $departmentFilter);
+            $rows = $rows->filter(fn ($row) => $effective($row) === $statusFilter)->values();
         }
 
-        $totalAmount = (clone $query)->sum('payments.amount');
-        $collectedAmount = (clone $query)->sum('payments.paid_amount');
+        $totalAmount = (float) $rows->sum(fn ($row) => (float) $row->amount);
+        $collectedAmount = (float) $rows->sum(fn ($row) => (float) $row->paid_amount);
+        $paymentIds = $rows->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $installmentCounts = [];
+        if ($paymentIds !== []) {
+            foreach (DB::table('payment_installments')->whereIn('payment_id', $paymentIds)->get() as $installment) {
+                $period = (string) $installment->installment_period;
+                $status = (string) $installment->status;
+                $installmentCounts[$period][$status] = ($installmentCounts[$period][$status] ?? 0) + 1;
+            }
+        }
 
         return [
+            'installment_counts' => $installmentCounts,
             'total_amount' => $totalAmount,
             'collected_amount' => $collectedAmount,
-            'overdue_amount' => (clone $query)->where('payments.status', 'Overdue')->sum('payments.balance'),
-            'outstanding_amount' => (clone $query)->whereIn('payments.status', ['Unpaid', 'Partial', 'Overdue'])->sum('payments.balance'),
-            'total_count' => (clone $query)->count(),
-            'paid_count' => (clone $query)->where('payments.status', 'Paid')->count(),
-            'partial_count' => (clone $query)->where('payments.status', 'Partial')->count(),
-            'unpaid_count' => (clone $query)->where('payments.status', 'Unpaid')->count(),
-            'overdue_count' => (clone $query)->where('payments.status', 'Overdue')->count(),
+            'overdue_amount' => (float) $rows->filter(fn ($row) => $effective($row) === 'Overdue')->sum(fn ($row) => (float) $row->balance),
+            'outstanding_amount' => (float) $rows->filter(fn ($row) => in_array($effective($row), ['Unpaid', 'Partial', 'Overdue'], true))->sum(fn ($row) => (float) $row->balance),
+            'total_count' => $rows->count(),
+            'paid_count' => $rows->filter(fn ($row) => $effective($row) === 'Paid')->count(),
+            'partial_count' => $rows->filter(fn ($row) => $effective($row) === 'Partial')->count(),
+            'unpaid_count' => $rows->filter(fn ($row) => $effective($row) === 'Unpaid')->count(),
+            'overdue_count' => $rows->filter(fn ($row) => $effective($row) === 'Overdue')->count(),
             'collection_rate' => $totalAmount > 0 ? round(($collectedAmount / $totalAmount) * 100, 1) : 0,
         ];
+    }
+
+    /**
+     * Effective parent status derived from the four installment rows.
+     *
+     * @return array<int, string>
+     */
+    protected function paymentEffectiveStatusMap(): array
+    {
+        $today = Carbon::now()->startOfDay();
+        $map = [];
+
+        foreach (DB::table('payment_installments')->get()->groupBy('payment_id') as $paymentId => $rows) {
+            $balance = (float) $rows->sum(fn ($row) => (float) $row->balance);
+            $paid = (float) $rows->sum(fn ($row) => (float) $row->paid_amount);
+            $pastDue = $rows->contains(function ($row) use ($today) {
+                return (float) $row->balance > 0.01
+                    && !empty($row->due_date)
+                    && Carbon::parse((string) $row->due_date)->startOfDay()->lt($today);
+            });
+
+            $map[(int) $paymentId] = $balance <= 0.01
+                ? 'Paid'
+                : ($pastDue ? 'Overdue' : ($paid > 0.01 ? 'Partial' : 'Unpaid'));
+        }
+
+        return $map;
     }
 
     protected function compareDepartmentScope(): array

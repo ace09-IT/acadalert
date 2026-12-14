@@ -50,6 +50,10 @@ class InterventionCondenserPipelineTest extends TestCase
             $table->string('school_year', 9);
             $table->integer('risk_score');
             $table->string('risk_level', 10);
+            $table->string('financial_status', 20)->nullable();
+            $table->decimal('financial_balance', 10, 2)->nullable();
+            $table->json('financial_snapshot')->nullable();
+            $table->text('ai_explanation')->nullable();
             $table->json('risk_factors')->nullable();
             $table->timestamps();
         });
@@ -138,6 +142,17 @@ class InterventionCondenserPipelineTest extends TestCase
             'attendance_rate' => 97.06,
             'absences' => 1,
             'lates' => 0,
+        ]]);
+        $riskScoring->shouldReceive('getFinancialStatuses')->andReturn([168 => [
+            'has_record' => true,
+            'status' => 'Overdue',
+            'stored_status' => 'Unpaid',
+            'amount' => 20000.0,
+            'paid_amount' => 0.0,
+            'balance' => 20000.0,
+            'due_date' => '2026-01-01',
+            'days_overdue' => 30,
+            'last_payment_date' => null,
         ]]);
 
         return new InterventionService($riskScoring, $students, $structure, new RecommendationCondenser());
@@ -240,5 +255,25 @@ class InterventionCondenserPipelineTest extends TestCase
         $service->generateForStudent(168, 'Midterm');
 
         $this->assertCount(1, DB::table('intervention_recommendations')->where('student_id', 168)->get());
+    }
+
+    public function test_an_overdue_balance_keeps_the_finance_referral_within_the_three_action_cap(): void
+    {
+        $this->fakeAi([
+            ['action' => 'tutoring', 'priority' => 'high', 'details' => 'Twice-weekly tutoring for CSC106 until the grade reaches 75.'],
+            ['action' => 'parent_meeting', 'priority' => 'high', 'details' => 'Meet the guardians this week on the failing subjects.'],
+            ['action' => 'counseling', 'priority' => 'high', 'details' => 'Book a counseling session this week for the student.'],
+            ['action' => 'finance_referral', 'priority' => 'medium', 'details' => 'Refer to the Finance Office for a tuition payment plan.'],
+        ]);
+
+        $this->service()->generateForStudent(168, 'Midterm');
+
+        $stored = json_decode(
+            DB::table('intervention_recommendations')->where('student_id', 168)->value('suggested_actions'),
+            true
+        );
+
+        $this->assertCount(3, $stored);
+        $this->assertContains('finance_referral', array_column($stored, 'action'));
     }
 }

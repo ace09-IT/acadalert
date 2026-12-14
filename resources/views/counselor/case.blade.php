@@ -76,8 +76,8 @@
 <div class="ah-page gc-page" style="--ah-photo: url('{{ asset('images/backgrounds/maincampus03.webp') }}')">
 
 <div class="row ah-reveal" style="--ah-i: 0;">
-    <div class="col-xl-5 mb-4">
-        <div class="card h-100 ah-glow">
+    <div class="col-12 col-lg-5 mb-4 d-flex">
+        <div class="card h-100 w-100 ah-glow gc-student-info">
             <div class="card-header bg-primary text-white">
                 <i class="fas fa-user"></i> Student Information
             </div>
@@ -93,73 +93,72 @@
                     </div>
                 </div>
 
-                <div class="row mb-3">
-                    <div class="col-6">
-                        <div class="text-muted small text-uppercase fw-bold">Program</div>
-                        <div class="fw-semibold">{{ $student->program_code ?? 'N/A' }}</div>
+                <div class="gc-student-meta">
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Program</div>
+                        <div class="gc-student-meta__value fw-semibold">{{ $student->program_code ?? 'N/A' }}</div>
                     </div>
-                    <div class="col-6">
-                        <div class="text-muted small text-uppercase fw-bold">Year Level</div>
-                        <div class="fw-semibold">{{ $student->year_level ?? 'N/A' }}</div>
+
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Year Level</div>
+                        <div class="gc-student-meta__value fw-semibold">{{ $student->year_level ?? 'N/A' }}</div>
                     </div>
-                </div>
 
-                <div class="mb-3">
-                    <div class="text-muted small text-uppercase fw-bold">Block</div>
-                    <div class="fw-semibold">{{ $student->block_name ?? 'N/A' }}</div>
-                </div>
-
-                <hr>
-
-                <div class="mb-3">
-                    <div class="text-muted small text-uppercase fw-bold">Primary Parent</div>
-                    @if(!empty($student->parent_name))
-                        <div class="fw-semibold">{{ $student->parent_name }}</div>
-                        @if(!empty($student->parent_contact))
-                            <div class="small">
-                                <i class="fas fa-phone text-primary me-1"></i>
-                                <a href="tel:{{ $student->parent_contact }}">{{ $student->parent_contact }}</a>
-                            </div>
-                        @endif
-                        @if(!empty($student->parent_email))
-                            <div class="small">
-                                <i class="fas fa-envelope text-primary me-1"></i>
-                                <a href="mailto:{{ $student->parent_email }}">{{ $student->parent_email }}</a>
-                            </div>
-                        @endif
-                    @else
-                        <div class="text-muted">No primary parent on record.</div>
-                    @endif
-                </div>
-
-                <hr>
-
-                <div class="row">
-                    <div class="col-6">
-                        <div class="text-muted small text-uppercase fw-bold">Escalated By</div>
-                        <div class="fw-semibold">{{ $case->escalated_by_name ?? 'N/A' }}</div>
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Block</div>
+                        <div class="gc-student-meta__value fw-semibold">{{ $student->block_name ?? 'N/A' }}</div>
                     </div>
-                    <div class="col-6">
-                        <div class="text-muted small text-uppercase fw-bold">Escalated On</div>
-                        <div class="fw-semibold">
+
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Primary Parent</div>
+                        <div class="gc-student-meta__value fw-semibold">
+                            @if(!empty($student->parent_name))
+                                <div>{{ $student->parent_name }}</div>
+                                @if(!empty($student->parent_contact))
+                                    <div class="small fw-normal">
+                                        <i class="fas fa-phone text-primary me-1"></i>
+                                        <a href="tel:{{ $student->parent_contact }}">{{ $student->parent_contact }}</a>
+                                    </div>
+                                @endif
+                                @if(!empty($student->parent_email))
+                                    <div class="small fw-normal">
+                                        <i class="fas fa-envelope text-primary me-1"></i>
+                                        <a href="mailto:{{ $student->parent_email }}">{{ $student->parent_email }}</a>
+                                    </div>
+                                @endif
+                            @else
+                                <span class="text-muted fw-normal">No primary parent on record.</span>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Escalated By</div>
+                        <div class="gc-student-meta__value fw-semibold">{{ $case->escalated_by_name ?? 'N/A' }}</div>
+                    </div>
+
+                    <div class="gc-student-meta__row">
+                        <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Escalated On</div>
+                        <div class="gc-student-meta__value fw-semibold">
                             {{ $case->escalated_at ? \Carbon\Carbon::parse($case->escalated_at)->format('M d, Y') : 'N/A' }}
                         </div>
                     </div>
-                </div>
 
-                @if($escalationNotes ?? false)
-                    <hr>
-                    <div>
-                        <div class="text-muted small text-uppercase fw-bold">Escalation Notes</div>
-                        <div class="bg-light p-2 rounded small">{{ $escalationNotes }}</div>
-                    </div>
-                @endif
+                    @if($escalationNotes ?? false)
+                        <div class="gc-student-meta__row">
+                            <div class="gc-student-meta__label text-muted small text-uppercase fw-bold">Escalation Notes</div>
+                            <div class="gc-student-meta__value fw-semibold">
+                                <div class="bg-light p-2 rounded small fw-normal">{{ $escalationNotes }}</div>
+                            </div>
+                        </div>
+                    @endif
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="col-xl-7 mb-4">
-        <div class="card mb-4 border-{{ $riskToneNow === 'purple' ? 'primary' : $riskToneNow }} ah-glow">
+    <div class="col-12 col-lg-7 mb-4 d-flex">
+        <div class="card h-100 w-100 border-{{ $riskToneNow === 'purple' ? 'primary' : $riskToneNow }} ah-glow">
             <div class="card-header bg-{{ $riskToneNow === 'purple' ? 'primary' : $riskToneNow }} text-{{ in_array($riskToneNow, ['warning'], true) ? 'dark' : 'white' }} d-flex justify-content-between align-items-center">
                 <span><i class="fas fa-triangle-exclamation"></i> Risk Score &amp; Factors</span>
                 <span class="badge bg-light text-dark">{{ $currentPeriod ?? 'N/A' }} &middot; {{ $schoolYear ?? '2024-2025' }}</span>
@@ -209,10 +208,23 @@
                         <span class="text-muted small">No risk factors recorded for this period.</span>
                     @endforelse
                 </div>
+
+                @include('counselor.partials.financial-context', [
+                    'financial' => $financial ?? [],
+                    'hasFinancialRisk' => $hasFinancialRisk ?? false,
+                    'financialCapturedAt' => $financialCapturedAt ?? null,
+                    'financialSnapshotMissing' => $financialSnapshotMissing ?? false,
+                ])
+
+                @include('counselor.partials.ai-explanation', ['aiExplanation' => $aiExplanation ?? null])
             </div>
         </div>
+    </div>
+</div>
 
-        <div class="card mb-4 ah-glow">
+<div class="row ah-reveal" style="--ah-i: 1;">
+    <div class="col-12 mb-4">
+        <div class="card ah-glow">
             <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
                 <span><i class=""></i> Intervention Recommendation</span>
                 @if(($forwardedRecommendation->edited ?? false))
@@ -234,27 +246,10 @@
                         @endif
                     </div>
 
-                    @if(count($forwardedRecommendation->actions ?? []) > 0)
-                        <div class="mt-3">
-                            <button class="btn btn-sm btn-outline-secondary" type="button"
-                                    data-bs-toggle="collapse" data-bs-target="#structuredRecommendation"
-                                    aria-expanded="false" aria-controls="structuredRecommendation">
-                                <i class="fas fa-list me-1"></i> Structured view
-                            </button>
-                            <div class="collapse mt-2" id="structuredRecommendation">
-                                <ul class="mb-0 small">
-                                    @foreach($forwardedRecommendation->actions as $action)
-                                        <li class="mb-1">
-                                            <span class="badge bg-{{ $action['priority'] === 'high' ? 'danger' : ($action['priority'] === 'medium' ? 'warning' : 'info') }} me-1">
-                                                {{ $action['priority'] }}
-                                            </span>
-                                            {{ $action['details'] }}
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        </div>
-                    @endif
+                    @include('counselor.partials.recommendation-actions', [
+                        'actions' => $forwardedRecommendation->actions ?? [],
+                        'forwardedText' => $forwardedRecommendation->text ?? '',
+                    ])
                 @else
                     <div class="alert alert-secondary mb-2">
                         <i class="fas fa-info-circle me-2"></i>
@@ -268,7 +263,11 @@
                 @endif
             </div>
         </div>
+    </div>
+</div>
 
+<div class="row ah-reveal" style="--ah-i: 2;">
+    <div class="col-12 mb-4">
         <div class="card ah-glow">
             <div class="card-header bg-success text-white">
                 <i class="fas fa-chart-line"></i> Intervention Effectiveness
@@ -320,6 +319,12 @@
                     </div>
                 </div>
 
+                @include('counselor.partials.financial-progress', [
+                    'financialBefore' => $financialBefore ?? [],
+                    'financialAfter' => $financialAfter ?? [],
+                    'improvement' => $improvement ?? null,
+                ])
+
                 @if(isset($improvement) && $improvement > 0)
                     <div class="alert alert-success">
                         <i class="fas fa-check-circle me-2"></i>
@@ -351,7 +356,7 @@
     </div>
 </div>
 
-<div class="row ah-reveal" style="--ah-i: 1;">
+<div class="row ah-reveal" style="--ah-i: 3;">
     <div class="col-12 mb-4">
         <div class="card ah-glow">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -409,6 +414,14 @@
                                         </td>
                                         <td data-label="Type">
                                             <span class="badge bg-secondary">{{ $session->session_type }}</span>
+                                            @if(!empty($session->intervention_type))
+                                                <span class="badge {{ $session->intervention_type === 'Financial' ? 'bg-danger' : 'bg-light text-dark border' }} ms-1">
+                                                    @if($session->intervention_type === 'Financial')
+                                                        <i class="fas fa-wallet me-1"></i>
+                                                    @endif
+                                                    {{ $session->intervention_type }}
+                                                </span>
+                                            @endif
                                         </td>
                                         <td data-label="Notes">{{ $session->notes }}</td>
                                         <td data-label="Action Taken">{{ $session->action_taken ?? 'None recorded' }}</td>
@@ -446,7 +459,7 @@
     </div>
 </div>
 
-<div class="row ah-reveal" style="--ah-i: 2;">
+<div class="row ah-reveal" style="--ah-i: 4;">
     <div class="col-lg-7 mb-4">
         <div class="card h-100 ah-glow">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -597,7 +610,7 @@
     </div>
 </div>
 
-<div class="row ah-reveal" style="--ah-i: 3;">
+<div class="row ah-reveal" style="--ah-i: 5;">
     <div class="col-12 mb-4">
         <div class="card ah-glow">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -722,6 +735,24 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-bold" for="sessionFocus">Intervention Focus</label>
+                        <select class="form-select" id="sessionFocus" name="intervention_type">
+                            <option value="">Not specified</option>
+                            @foreach(['Academic', 'Attendance', 'Financial', 'Behavioral', 'Other'] as $focusOption)
+                                <option value="{{ $focusOption }}"
+                                    @selected(old('intervention_type', ($hasFinancialRisk ?? false) ? 'Financial' : '') === $focusOption)>
+                                    {{ $focusOption }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @if($hasFinancialRisk ?? false)
+                            <div class="form-text text-danger">
+                                <i class="fas fa-wallet me-1"></i>This case has an overdue tuition balance.
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-bold" for="sessionNotes">
                             Notes <span class="text-danger">*</span>
                         </label>
@@ -735,6 +766,7 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="sessionAction">Action Taken</label>
+                        <div class="d-flex flex-wrap gap-2 mb-2" id="sessionQuickActions" aria-live="polite"></div>
                         <input type="text" class="form-control" id="sessionAction" name="action_taken"
                                value="{{ old('action_taken') }}"
                                placeholder="e.g., Referred to tutoring">
@@ -1076,6 +1108,113 @@
         );
     }
 
+    function bindSessionQuickActions() {
+        var actionInput = document.getElementById('sessionAction');
+        var focusSelect = document.getElementById('sessionFocus');
+        var quickActions = document.getElementById('sessionQuickActions');
+
+        if (!actionInput || !focusSelect || !quickActions) {
+            return;
+        }
+
+        var quickActionSets = {
+            Academic: [
+                { label: 'Referred to tutoring', icon: 'fa-book' },
+                { label: 'Scheduled parent meeting', icon: 'fa-users' },
+                { label: 'Assigned study plan', icon: 'fa-clipboard-list' }
+            ],
+            Attendance: [
+                { label: 'Issued attendance warning', icon: 'fa-triangle-exclamation' },
+                { label: 'Discussed time management', icon: 'fa-clock' },
+                { label: 'Monitored daily attendance', icon: 'fa-calendar-check' }
+            ],
+            Financial: [
+                { label: 'Discussed payment plan', icon: 'fa-wallet' },
+                { label: 'Referred to Finance Office', icon: 'fa-hand-holding-usd' },
+                { label: 'Reviewed tuition balance', icon: 'fa-file-invoice-dollar' }
+            ],
+            Behavioral: [
+                { label: 'Discussed behavior expectations', icon: 'fa-comments' },
+                { label: 'Referred to counseling', icon: 'fa-user-shield' },
+                { label: 'Scheduled follow-up check-in', icon: 'fa-calendar-check' }
+            ],
+            Other: [
+                { label: 'Documented session notes', icon: 'fa-pen' },
+                { label: 'Referred to support services', icon: 'fa-handshake' },
+                { label: 'Scheduled follow-up', icon: 'fa-calendar-plus' }
+            ]
+        };
+
+        function appendAction(text) {
+            if (!text) {
+                return;
+            }
+
+            var current = actionInput.value.trim();
+
+            if (current === '') {
+                actionInput.value = text;
+            } else if (current.toLowerCase().indexOf(text.toLowerCase()) === -1) {
+                actionInput.value = current.replace(/[;,]\s*$/, '') + '; ' + text;
+            }
+
+            actionInput.focus();
+        }
+
+        function renderQuickActions(focus) {
+            var actions = quickActionSets[focus] || [];
+
+            quickActions.innerHTML = '';
+            quickActions.classList.toggle('d-none', actions.length === 0);
+
+            actions.forEach(function (action) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-sm btn-outline-secondary';
+                button.setAttribute('data-session-action', action.label);
+
+                var icon = document.createElement('i');
+                icon.className = 'fas ' + action.icon + ' me-1';
+                icon.setAttribute('aria-hidden', 'true');
+
+                button.appendChild(icon);
+                button.appendChild(document.createTextNode(action.label));
+                quickActions.appendChild(button);
+            });
+        }
+
+        quickActions.addEventListener('click', function (event) {
+            var button = event.target && event.target.closest
+                ? event.target.closest('[data-session-action]')
+                : null;
+
+            if (button) {
+                appendAction(button.getAttribute('data-session-action') || '');
+            }
+        });
+
+        focusSelect.addEventListener('change', function () {
+            renderQuickActions(focusSelect.value);
+        });
+
+        Array.prototype.forEach.call(
+            document.querySelectorAll('[data-financial-follow-up]'),
+            function (trigger) {
+                trigger.addEventListener('click', function () {
+                    focusSelect.value = 'Financial';
+                    renderQuickActions('Financial');
+
+                    if (!actionInput.value) {
+                        actionInput.value = 'Referred to Finance Office for a payment plan';
+                    }
+                });
+            }
+        );
+
+        // Financial is preselected by the Blade for overdue students.
+        renderQuickActions(focusSelect.value);
+    }
+
     function bindValidation() {
         Array.prototype.forEach.call(
             document.querySelectorAll('form.needs-validation'),
@@ -1134,6 +1273,7 @@
 
     function init() {
         bindModalTriggers();
+        bindSessionQuickActions();
         bindValidation();
         announceFlash();
         loadTrend();

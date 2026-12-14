@@ -226,4 +226,43 @@ class RecommendationCondenserTest extends TestCase
             $this->assertContains($action['priority'], RecommendationTextService::PRIORITIES);
         }
     }
+
+    public function test_finance_synonyms_collapse_to_one_action(): void
+    {
+        $condensed = $this->condenser->condense([
+            ['action' => 'finance_referral', 'priority' => 'high', 'details' => 'Refer to the Finance Office for a tuition plan.'],
+            ['action' => 'payment_plan', 'priority' => 'medium', 'details' => 'Set up a payment plan with the Finance Office.'],
+            ['action' => 'financial_aid', 'priority' => 'low', 'details' => 'Check scholarship options at the aid office.'],
+        ]);
+
+        $this->assertCount(1, $condensed);
+        $this->assertSame('finance_referral', $condensed[0]['action']);
+        $this->assertSame('high', $condensed[0]['priority']);
+    }
+
+    public function test_a_must_keep_finance_action_survives_the_three_action_cap(): void
+    {
+        $condensed = $this->condenser->condense([
+            ['action' => 'tutoring', 'priority' => 'high', 'details' => 'Twice-weekly tutoring for CSC106 until the grade reaches 75.'],
+            ['action' => 'parent_meeting', 'priority' => 'high', 'details' => 'Meet the guardians this week on the failing subjects.'],
+            ['action' => 'counseling', 'priority' => 'medium', 'details' => 'Book a counseling session this week.'],
+            ['action' => 'finance_referral', 'priority' => 'medium', 'details' => 'Refer to the Finance Office for a tuition payment plan.'],
+        ], ['finance_referral']);
+
+        $this->assertCount(3, $condensed);
+        $this->assertContains('finance_referral', array_column($condensed, 'action'));
+    }
+
+    public function test_without_a_must_keep_hint_finance_can_be_sliced_off(): void
+    {
+        $condensed = $this->condenser->condense([
+            ['action' => 'tutoring', 'priority' => 'high', 'details' => 'Twice-weekly tutoring for CSC106 until the grade reaches 75.'],
+            ['action' => 'parent_meeting', 'priority' => 'high', 'details' => 'Meet the guardians this week on the failing subjects.'],
+            ['action' => 'counseling', 'priority' => 'high', 'details' => 'Book a counseling session this week.'],
+            ['action' => 'finance_referral', 'priority' => 'medium', 'details' => 'Refer to the Finance Office for a tuition payment plan.'],
+        ]);
+
+        $this->assertCount(3, $condensed);
+        $this->assertNotContains('finance_referral', array_column($condensed, 'action'));
+    }
 }

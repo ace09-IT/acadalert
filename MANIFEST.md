@@ -3283,3 +3283,448 @@ balanced (679/679), and `node tests/JavaScript/check_inline_scripts.js` still re
 Remove the `ah-year-select` and `ah-period-select` tokens from those two `<select>` tags and delete the
 `.ah-period-select` rule (keep `.ah-year-select` — Refactor 28's Department Overview page still uses it).
 No schema/route/model/controller change is involved.
+
+## Refactor 32: Financial Integration & Snapshot Enhancements (complete)
+
+**Note on numbering:** Refactor 28 is already used by the Department Overview title-bar fix (followed by
+29, 30 and 31), so this work is recorded as the next chronological entry, Refactor 32, with the requested
+title.
+
+### 1. What changed
+
+Five follow-ups turn the financial dimension from a live read into an auditable, persisted part of the
+risk pipeline:
+
+1. **Risk-score snapshots.** Four nullable columns were added to `risk_scores`: `financial_status`,
+   `financial_balance`, `financial_snapshot` (JSON) and `ai_explanation`. `saveRiskScores()` now persists
+   the payment evidence that produced each score, and the AI's one-line explanation (previously computed
+   and discarded). View Basis reads this snapshot instead of calling the payment API live, so the page can
+   never disagree with the score it explains. Legacy rows without a snapshot show a "Financial snapshot
+   not recorded - re-run scoring" notice.
+2. **`financial_risk` flag.** The `flags.flag_type` enum gained `financial_risk`. After each scoring run,
+   `generateFlags()` inserts one `medium`-severity flag for every student whose effective status is
+   `Overdue` (independent of the academic risk level), deduplicated per student / period / school year.
+   `StudentNotificationService::FLAG_MESSAGES` maps it to a student-facing tuition message.
+3. **Student tuition banner.** The student dashboard fetches the effective payment status and renders a
+   danger/warning banner for `Overdue` / `Unpaid` balances (balance, days overdue, counselor link). The
+   fetch is wrapped in try/catch so a payment-API outage cannot take the dashboard down.
+4. **Heavy feature tests.** New tests cover the block roster payment column/filter, the snapshot-driven
+   View Basis page (including the legacy no-snapshot row), the financial flag generation/dedupe, and the
+   notification message. The block DOM harness now also asserts the payment filter hides non-overdue rows.
+5. **Housekeeping.** This entry. `package-lock.json` was left untouched.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `database/migrations/2026_07_25_000000_add_financial_snapshot_to_risk_scores_table.php` **(new)** | Adds the four nullable snapshot columns. |
+| `database/migrations/2026_07_26_000000_add_financial_risk_to_flags_table.php` **(new)** | Appends `financial_risk` to the MySQL enum (driver-guarded); `down()` deletes those flags before narrowing. |
+| `app/Services/RiskScoringService.php` | Carries `financial_snapshot` in the student payload; persists status/balance/snapshot/`ai_explanation`. |
+| `app/Models/RiskScore.php` | Fillable + casts for `ai_risk_level`, `financial_*`, `ai_explanation`. |
+| `app/Http/Controllers/AcademicHead/DashboardController.php` | `basis()` decodes the persisted snapshot; passes capture time, missing-snapshot flag and AI explanation. |
+| `resources/views/academic-head/student-basis.blade.php` | Snapshot-driven financial card, "As scored" badge, legacy notice, AI explanation. |
+| `app/Http/Controllers/AcademicHead/RiskScoringController.php` | `generateFinancialRiskFlag()` (medium severity, deduped). |
+| `app/Services/StudentNotificationService.php` | `financial_risk` message. |
+| `app/Http/Controllers/Student/DashboardController.php` | Fetches the effective payment status (graceful fallback). |
+| `resources/views/student/dashboard.blade.php` + `resources/views/student/partials/tuition-banner.blade.php` **(new)** | Overdue/Unpaid banner. |
+| `tests/Feature/RiskClassificationPipelineTest.php`, `tests/Feature/InterventionCondenserPipelineTest.php` | sqlite `risk_scores` schemas gained the four nullable columns. |
+| `tests/Feature/AcademicHeadBlockRosterTest.php` **(new)** | Payment column + filter markup + data. |
+| `tests/Feature/StudentBasisSnapshotTest.php` **(new)** | Snapshot render + legacy notice + no live read. |
+| `tests/Feature/RiskScoringFinancialFlagTest.php` **(new)** | Flag creation + dedupe. |
+| `tests/Unit/StudentNotificationServiceFinancialFlagTest.php` **(new)** | Flag message. |
+| `tests/Feature/StudentTuitionBannerTest.php` **(new)** | Banner variants. |
+| `tests/JavaScript/block_dom_harness.js` | Payment-filter assertion (`Overdue` visible, `Paid` hidden). |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan test` | Full suite green (new tests included). |
+| `php artisan view:cache` | All Blade templates compile. |
+| `node tests/JavaScript/block_dom_harness.js` | `Payment filter keeps Overdue rows and hides Paid rows [overdue=visible, paid=none]`; all controls fire. |
+| Live read (repository) | Student 4 -> `Overdue` (183 days); student 6 stored `Partial` but derived `Overdue` (152 days). |
+| Legacy View Basis row | Renders the "Financial snapshot not recorded" notice instead of live data. |
+
+### 4. Rollback
+
+1. Revert the code.
+2. `php artisan migrate:rollback --step=2`.
+   - The flags migration **deletes `financial_risk` rows before narrowing the enum**, so MySQL strict
+     mode cannot reject the rollback.
+   - The risk-scores migration drops the four snapshot columns (snapshot data is lost by design).
+3. Flush `risk_score_cache` and re-score the blocks you want re-snapshotted. Until a block is re-scored,
+   its View Basis pages show the legacy "not recorded" notice and no `financial_risk` flag exists for it.
+
+## Refactor 33: Counselor — AI Risk Factors + AI Explanation mirrored from the Academic Head (complete)
+
+### 1. What changed
+
+1. **Case page.** `Counselor\DashboardController::show()` already loaded the current `risk_scores` row; it
+   now also passes that row's stored `ai_explanation` to the view. `counselor/case.blade.php` includes a
+   small `counselor/partials/ai-explanation.blade.php` block directly under **Risk Factors**, so the
+   counselor reads the same AI rationale the Academic Head's View Basis page shows. The text is read from
+   the snapshot — no LLM call and no regeneration. Rows without an explanation render a muted
+   "No AI explanation recorded for this grading period." fallback.
+2. **Caseload list.** `processCases()` batch-loads the current period's `ai_explanation` for every student
+   in the list (one query for the whole caseload, no N+1) and `counselor/cases.blade.php` shows an
+   80-character hint under the **Risk at Escalation** badge, with the full text on hover.
+3. **Duplicate work removed.** `cases()` called `processCases()` and `getScopeCounts()` twice in a row;
+   the duplicate pair is gone, so the list work (including the new batch read) runs once.
+4. **Tests.** Four new tests cover the controller wiring (stored text reaches the view), the null
+   tolerance (a legacy score without an explanation does not throw), and the partial's rendered text and
+   fallback.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `app/Http/Controllers/Counselor/DashboardController.php` | `show()` passes `aiExplanation`; `processCases()` batch-loads explanations; duplicate `processCases()`/`getScopeCounts()` calls removed. |
+| `resources/views/counselor/case.blade.php` | Includes the AI explanation partial under Risk Factors. |
+| `resources/views/counselor/partials/ai-explanation.blade.php` **(new)** | Stored-text block + missing-text fallback. |
+| `resources/views/counselor/cases.blade.php` | Compact AI hint under the risk badge (title attribute = full text). |
+| `tests/Feature/CounselorAiExplanationTest.php` **(new)** | Controller wiring, null tolerance, partial render/fallback. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan test` | Full suite green: **211 passed (719 assertions)**. |
+| `php artisan view:cache` | All Blade templates compile. |
+| No migration | `risk_scores.ai_explanation` already exists (Refactor 32); no schema change. |
+
+### 4. Rollback
+
+Revert the code. No migration to roll back and no stored data is altered (the counselor reads the same
+snapshot the Academic Head writes).
+
+## Refactor 34: Counselor — Financial Context, Financial Risk Filter & Finance Referral (complete)
+
+### 1. What changed
+
+1. **Case page financial context.** `show()` now normalises the persisted `risk_scores.financial_snapshot`
+   (falling back to `financial_status` / `financial_balance` for legacy rows) and passes the payment status,
+   balance, due date, days overdue, capture time and the `financial_risk` flag to the view. A compact
+   **Financial Context** strip sits directly under Risk Factors and above the AI explanation: status badge,
+   "Financial risk flag" chip, balance/due/days, an "As scored" timestamp, the legacy "snapshot not recorded"
+   notice, and a **Log finance follow-up** button. No live payment API call — the snapshot is authoritative.
+2. **Finance referral is visible.** The structured recommendation view now shows the action label (e.g.
+   "Finance referral") next to the priority, with a wallet icon and red accent for finance actions. A
+   "Finance referral included" callout appears when an action or the forwarded prose mentions finance,
+   payment, tuition or balance. The parser already returned `finance_referral`; this is presentation only.
+3. **Financial progress in effectiveness.** The Intervention Effectiveness card gains a Before → Latest strip
+   (status + balance) with three verdicts: "Financial issue resolved", "Still overdue", or "No change". If the
+   balance was cleared but the risk score is still pending/worsening, the card says the score will update on
+   the next scoring run. The risk-score chart is unchanged.
+4. **Caseload filter + badge.** The caseload gains a **Financial** filter (All / Financial risk / Overdue /
+   Partial / Unpaid / Paid). `processCases()` reuses one batched `risk_scores` read for the AI explanation and
+   the financial snapshot plus one batched `financial_risk` flag read — no N+1. Each Risk cell shows the
+   financial status/balance, and the active filter appears in the "Clear all filters" summary.
+5. **Dashboard metric.** `getStatistics()` counts distinct students in the counselor's caseload with an
+   unacknowledged `financial_risk` flag or an Overdue snapshot, and sums the overdue balance. The dashboard
+   renders a full-width **financial risk banner** below the four stat cards with a link to
+   `counselor.cases?financial=risk&scope=open`.
+6. **Session financial focus.** New nullable `case_sessions.intervention_type` (Academic / Attendance /
+   Financial / Behavioral / Other). The Log Session modal adds an **Intervention Focus** select (defaults to
+   Financial when the case is overdue), three quick-fill action chips (Discussed payment plan, Referred to
+   Finance Office, Reviewed tuition balance), and the session history shows a Financial badge.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `app/Http/Controllers/Counselor/DashboardController.php` | `show()` snapshot/flag/before-after; `processCases()` batched financial data; `financialStudentIdsForFilter()`; financial counts in `getStatistics()`; `storeSession()` focus. |
+| `resources/views/counselor/case.blade.php` | Financial Context include, recommendation partial, financial progress include, session focus select, quick-fill chips, history badge, quick-action JS. |
+| `resources/views/counselor/cases.blade.php` | Financial filter, clear-filter chip, modal hidden filter, risk-cell financial badge. |
+| `resources/views/counselor/dashboard.blade.php` | Financial risk banner + review link. |
+| `resources/views/counselor/partials/financial-context.blade.php` **(new)** | Status/balance/flag/legacy strip + follow-up button. |
+| `resources/views/counselor/partials/case-financial-badge.blade.php` **(new)** | Caseload status badge + balance. |
+| `resources/views/counselor/partials/recommendation-actions.blade.php` **(new)** | Finance callout + labelled structured actions. |
+| `resources/views/counselor/partials/financial-progress.blade.php` **(new)** | Before/latest financial strip + verdict. |
+| `database/migrations/2026_08_01_000000_add_intervention_type_to_case_sessions_table.php` **(new)** | Nullable `intervention_type` after `session_type`. |
+| `tests/Feature/CounselorAiExplanationTest.php` | Financial columns/flag schema + snapshot and legacy assertions. |
+| `tests/Feature/CounselorFinancialContextTest.php` **(new)** | Partials, filter helper, statistics, session focus save/validation. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan test` | Full suite green: **224 passed (753 assertions)**. |
+| `php artisan view:cache` | All Blade templates compile. |
+| No live payment read | The case/caseload/dashboard use the persisted snapshot and flag; `PaymentRepository` is untouched. |
+| Scoring/AI untouched | `RiskScoringService`, `AIStudioApiService`, `InterventionService`, `RecommendationCondenser` unchanged. |
+
+### 4. Rollback
+
+1. Revert the code.
+2. `php artisan migrate:rollback --step=1` drops `case_sessions.intervention_type` (session focus is lost;
+   the sessions themselves are kept).
+3. No `risk_scores` / `flags` schema change and no stored data is rewritten.
+
+## Refactor 35: Counselor Case Details — side-by-side top cards + full-width intervention cards (design only, complete)
+
+### 1. What changed
+
+1. **Top row.** Student Information (`col-12 col-lg-5`) and Risk Score & Factors
+   (`col-12 col-lg-7`) now sit side-by-side. Both columns use `d-flex`, both cards use
+   `h-100 w-100`, and the old `align-self-start` opt-out was removed, so the two cards
+   stretch to the same height and align at the top and bottom.
+2. **Full-width intervention cards.** Intervention Recommendation and Intervention
+   Effectiveness were moved out of the right-hand column into their own `col-12` rows
+   below the top row. The Recommendation card's redundant `mb-4` was dropped because
+   its new column owns the spacing.
+3. **Student Information fill.** The meta grid now uses `flex: 1` and
+   `align-content: space-between` inside a flex-column card body, so its rows use the
+   matched card height instead of ending in a gap. Mobile (< lg) stacks the two top
+   cards vertically again.
+4. **Reveal sequence.** The `ah-reveal` indices were renumbered 0–5 for the new row
+   order.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `resources/views/counselor/case.blade.php` | Top cards re-columned, Recommendation/Effectiveness moved to `col-12` rows, reveal indices renumbered. |
+| `public/css/app.css` | Student Information flex-column body + meta-grid fill rule. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan view:cache` | All Blade templates compile. |
+| `php artisan test` | **224 passed (753 assertions)**. |
+| Data / IDs / JS hooks | Unchanged. |
+
+### 4. Rollback
+
+Revert the two files; no migration or data change.
+
+## Refactor 36: Counselor Log Session — focus-driven quick-fill actions (complete)
+
+### 1. What changed
+
+1. **Dynamic sets.** The static financial quick-fill buttons were replaced with an empty
+   `#sessionQuickActions` container. The inline JS now maps every Intervention Focus to its
+   own set:
+   - Academic: Referred to tutoring / Scheduled parent meeting / Assigned study plan
+   - Attendance: Issued attendance warning / Discussed time management / Monitored daily attendance
+   - Financial: Discussed payment plan / Referred to Finance Office / Reviewed tuition balance
+   - Behavioral: Discussed behavior expectations / Referred to counseling / Scheduled follow-up check-in
+   - Other: Documented session notes / Referred to support services / Scheduled follow-up
+2. **Change-driven rendering.** Changing `#sessionFocus` clears the container, hides it when
+   no focus is selected, and renders the matching buttons with the existing
+   `btn btn-sm btn-outline-secondary` styling and FontAwesome icons.
+3. **Click behavior.** A delegated click handler appends the chosen text to the free-text
+   `#sessionAction` input (`; ` separator), de-duplicating an action already present.
+4. **Preserved behavior.** Financial is still preselected by the Blade for overdue students;
+   the "Log finance follow-up" trigger still sets the focus to Financial, renders that set and
+   prefills the action. No backend validation or database change.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `resources/views/counselor/case.blade.php` | Replaced static chips with `#sessionQuickActions`; added focus-to-actions mapping, renderer, delegated click handler and append helper. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan view:cache` | All Blade templates compile. |
+| `node --check` on the inline script | Passes. |
+| `php artisan test` | **224 passed (753 assertions)**. |
+
+### 4. Rollback
+
+Revert `case.blade.php`; no migration or data change.
+
+## Refactor 37: Student Portal — My Payments page + Financial Overview (complete)
+
+### 1. What changed
+
+1. **Sidebar + route.** A **My Payments** link was added to the Student sidebar and a
+   `GET /student/payments` route (`student.payments`) was added to the student group.
+2. **Controller.** `Student\DashboardController::payments()` resolves the student by email,
+   reads `PaymentRepository::forStudent()` plus the student's fee rows and payment history,
+   applies the same effective-status rule as the repository to each row, and degrades to a
+   cached empty state if the payment API is unavailable.
+3. **Premium payments page.** `student/payments.blade.php` follows the `.sp-page` design:
+   wallet hero with status badge, four `stat-card` summaries (Total Assessed, Total Paid,
+   Outstanding Balance, Payment Status), a Payment Progress bar, a fee-by-fee Payment History
+   table with totals, an optional Recent Payment Activity timeline, a Finance Office help note,
+   and a **Print Statement** action with scoped print CSS.
+4. **Dashboard overview.** The Student dashboard now includes a Financial Overview card
+   (assessed/paid/outstanding/next due, progress bar, status badge) with a link to My Payments.
+   The existing tuition banner remains for urgent unpaid/overdue alerts.
+5. **Smoke + tests.** `/student/payments` was added to the `mock-api:smoke` student paths and a
+   new feature test covers the route, summary math, effective statuses, all four partials, the
+   dashboard link, and the payment-API failure fallback.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `app/Http/Controllers/Student/DashboardController.php` | New `payments()`, `decoratePaymentRecord()` and `emptyPaymentSummary()`. |
+| `routes/web.php` | New `student.payments` route. |
+| `resources/views/layouts/app.blade.php` | Student sidebar **My Payments** link. |
+| `resources/views/student/payments.blade.php` **(new)** | Full payments page + print stylesheet. |
+| `resources/views/student/partials/payment-summary.blade.php` **(new)** | Summary cards + progress bar. |
+| `resources/views/student/partials/payment-table.blade.php` **(new)** | Fee-by-fee table with totals. |
+| `resources/views/student/partials/payment-history.blade.php` **(new)** | Recent payment activity. |
+| `resources/views/student/partials/financial-overview.blade.php` **(new)** | Dashboard overview card. |
+| `resources/views/student/dashboard.blade.php` | Includes the Financial Overview card; reveal indices renumbered. |
+| `public/css/app.css` | `stat-card.secondary` fill for the No Record state. |
+| `app/Console/Commands/MockApiSmokeCommand.php` | Adds `/student/payments` to the student smoke paths. |
+| `tests/Feature/StudentPaymentsPageTest.php` **(new)** | Route, data, partials, dashboard link and failure fallback. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan view:cache` | All Blade templates compile. |
+| `php artisan test` | **231 passed (793 assertions)**. |
+| `php artisan mock-api:smoke` | **All 66 endpoints rendered successfully**, including `/student/payments` (200). |
+| Constraints | No Admin/Academic Head views modified; uses the existing PaymentRepository/Mock API; no migration. |
+
+### 4. Rollback
+
+Revert the files above; no migration or stored data change.
+
+## Refactor 38: Student Dashboard — compact financial hero, filled risk card & tighter tables (design only, complete)
+
+### 1. What changed
+
+1. **Financial summary moved into the welcome banner.** The standalone full-width
+   Financial Overview card was removed. A compact `sp-finance-summary` block now sits
+   inside the navy `sp-welcome` hero: status badge, outstanding balance, paid-of-total
+   line, days overdue/due date, a progress bar and a **View My Payments** button. The
+   redundant standalone tuition alert was removed from the dashboard; the detailed
+   alert partial remains available and tested.
+2. **Risk Status card fills its row.** The card body is now a flex column and a
+   `sp-risk-snapshot` footer (Periods scored, Previous score, Change) is anchored at the
+   bottom with `mt-auto`, removing the empty space under Risk Factors.
+3. **Risk Trend alignment.** The Risk Trend card body is a flex column; its chart is
+   fixed at 220px and its compact table absorbs the remaining height, so the two top
+   cards align at the bottom.
+4. **Grades & Attendance spacing.** Both cards use the shared 220px chart stage, tighter
+   body padding, reduced `mb-2`/`mt-2` gaps and a scoped `sp-dashboard-table` class with
+   compact header/cell padding. The existing flex lists still fill the equal-height
+   cards, so both columns end cleanly at the same bottom edge.
+5. **Theme consistency.** All new surfaces use the existing `--app-*` tokens; the hero
+   summary uses translucent white on the navy band, so it reads correctly in both themes.
+
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `resources/views/student/dashboard.blade.php` | Hero finance summary, risk snapshot footer, compact table classes, removed full financial card/duplicate tuition alert, reveal indices corrected. |
+| `resources/views/student/partials/financial-overview.blade.php` | Rewritten as the compact `sp-finance-summary` hero block. |
+| `public/css/app.css` | `sp-welcome` wrap, finance summary, risk snapshot, risk-trend flex fill, 220px dashboard charts, compact dashboard table and summary-card padding. |
+| `tests/Feature/StudentPaymentsPageTest.php` | Adds assertions for the compact summary markup. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan view:cache` | All Blade templates compile. |
+| `php artisan test` | **231 passed (795 assertions)**. |
+| `php artisan mock-api:smoke` | All 66 endpoints rendered successfully (student dashboard 200). |
+| Queenie live render | 53,067 bytes; finance summary, ₱20,618.00 balance, risk snapshot and compact tables present; old tuition alert no longer duplicated. |
+| Constraints | No controller/data calculation changes; chart IDs and JS hooks intact; Admin/Academic Head views untouched. |
+
+### 4. Rollback
+
+Revert the files above; no migration or stored data change.
+## Refactor 39: Four tuition installments per semester (Prelim / Midterm / Semi-Final / Finals) (complete)
+
+### 1. What changed
+
+1. **Four payment installments per semester, without splitting the legacy ledger.**
+   `payments` remains the semester ledger (1,585 rows preserved), and the new
+   `payment_installments` table holds the four exam-period rows per Tuition ledger.
+   Existing `payment_history` rows are untouched; new history rows carry
+   `payment_installment_id`.
+2. **Payment-only schedule.** `payment_schedule` (Prelim/Midterm/Semi-Final/Finals)
+   is separate from `academic_calendar`, which still has the three academic periods.
+   No grade, attendance, or grading-period logic was changed.
+3. **Backfill of the 1,585 records.** `payments:backfill-installments` splits each
+   parent amount into four exact installments (rounding remainder on Finals), distributes
+   paid amount oldest-first, anchors the first open period to the parent due date, and
+   preserves an existing overpayment (payment #1275, ₱1,989) as a Finals credit. Result:
+   **6,340 installment rows; amounts ₱43,816,352.00 and paid ₱32,106,522.00 exactly match
+   the parent ledger.**
+4. **Effective status without rewriting legacy statuses.** The 1,585 parent rows keep
+   their stored status. `PaymentRepository` derives `effective_status`, `blocked_period`,
+   and per-period `permit_status` from the installments. A past-due open installment
+   makes the aggregate `Overdue`; a future-due unpaid installment is `Pending`, not
+   `Overdue`.
+5. **Admin matrix.** `/admin/payments` now shows one student row with Prelim / Midterm /
+   Semi-Final / Finals cells (status, balance, due date, per-cell Record action), plus
+   aggregate columns, period filters, a blocked-period label, and updated export columns.
+6. **Student tracker.** The dashboard financial summary and My Payments page show the
+   four-period tracker; the payment table shows period, status, and permit state.
+7. **Counselor and Academic Head.** Counselor Financial Context names the blocked permit;
+   the block roster badge reads e.g. `Overdue: Semi-Final` with a period tooltip; View
+   Basis shows the four-period amount/paid/balance/due/status/permit table.
+8. **AI and flags.** Risk payloads and prompts include `payment_installments` and
+   `payment_blocked_period`; the financial-risk flag message names the blocked period.
+   The overall status is still derived from the effective aggregate, so a Midterm
+   installment is only `Overdue` once its due date has passed.
+9. **Mock API.** `payment_installments` was added to CORE resources and `split.js`;
+   `storage/app/payment_installments.json` is imported into `db.json` by
+   `mockapi/backfill_installments.js`. Legacy `payment_history` rows now include
+   `payment_installment_id: null`.
+### 2. Files
+
+| File | Change |
+|------|--------|
+| `database/migrations/2026_12_05_000000_create_payment_installments_table.php` | New installment table + unique/index constraints. |
+| `database/migrations/2026_12_05_000001_create_payment_schedule_table.php` | New payment-only four-period schedule. |
+| `database/migrations/2026_12_05_000002_add_payment_installment_id_to_payment_history_table.php` | Nullable history link. |
+| `app/Models/PaymentInstallment.php`, `app/Models/PaymentSchedule.php` | New models. |
+| `app/Models/Payment.php`, `app/Models/PaymentHistory.php` | Installment relations. |
+| `app/Services/PaymentInstallmentService.php` | Split, paid distribution, due-date anchor, permit/aggregate status. |
+| `app/Console/Commands/BackfillPaymentInstallmentsCommand.php` | `payments:backfill-installments` (`--dry-run`, `--fresh`, export JSON). |
+| `app/Repositories/Api/PaymentRepository.php` | Installment reads, `installments`/`blocked_period`/`effective_status` summary keys, admin decoration. |
+| `app/Http/Controllers/Admin/DashboardController.php` | Matrix filters/stats/export, installment-aware info/view/record flow, effective statuses. |
+| `resources/views/admin/payments.blade.php`, `admin/partials/payment-installment-row.blade.php` | Admin matrix, modal, per-period record. |
+| `app/Http/Controllers/Student/DashboardController.php` | Installment records + summary. |
+| `resources/views/student/partials/financial-overview.blade.php`, `payment-summary.blade.php`, `payment-table.blade.php` | Period tracker/table/permit. |
+| `resources/views/counselor/partials/financial-context.blade.php` | Blocked-permit callout + period strip. |
+| `app/Http/Controllers/AcademicHead/DashboardController.php` | Blocked period/installments into roster and View Basis. |
+| `resources/views/academic-head/block.blade.php`, `student-basis.blade.php` | Period badge/tooltip + installment table. |
+| `app/Services/RiskScoringService.php`, `app/Services/AIStudioApiService.php`, `app/Http/Controllers/AcademicHead/RiskScoringController.php` | Installment payload/prompt and blocked-period flag message. |
+| `database/seeders/PaymentScheduleSeeder.php`, `PaymentInstallmentsTableSeeder.php`, `PaymentHistoryTableSeeder.php`, `DatabaseSeeder.php` | Fresh-install seeding. |
+| `config/payments.php`, `config/services.php` | Periods/weights/interval; CORE resource. |
+| `mockapi/backfill_installments.js`, `mockapi/split.js` | Import + future CORE split. |
+| `tests/Unit/PaymentInstallmentServiceTest.php`, `tests/Unit/PaymentRepositoryTest.php`, `tests/Feature/PaymentInstallmentUiTest.php`, `tests/Feature/PaymentInstallmentRecordingTest.php` | New coverage, including the record-payment transaction. |
+| `app/Console/Commands/MockApiVerifyCommand.php` | Effective-status reference stats. |
+
+### 3. Verification
+
+| Check | Result |
+|-------|--------|
+| `php artisan migrate` | 3 migrations applied. |
+| `php artisan payments:backfill-installments --fresh` | 6,340 rows; amount/paid totals match the parent ledger exactly. |
+| Mock API import | `db.json` holds 6,340 installments; 1,585 payments and 1,288 history rows unchanged. |
+| `php artisan view:cache` | All Blade templates compile. |
+| `php artisan test` | **242 passed (847 assertions)**. |
+| `php artisan mock-api:smoke` | **All 66 endpoints rendered successfully.** |
+| `php artisan mock-api:parity` | payments / payment_installments / payment_history counts and columns match (pre-existing academic_heads master-id warning only). |
+| `php artisan mock-api:verify --students=1` | All compared reads byte-identical. |
+
+### 4. Operational notes
+
+- On another environment: `php artisan migrate`, then `php artisan payments:backfill-installments`
+  (use `--fresh` only when rebuilding an existing installment plan).
+- Stop CORE before importing the export with `node mockapi/backfill_installments.js`, then restart it.
+- Stored parent statuses are intentionally unchanged. With the current 2024-2025 data,
+  550 parents have an open past-due balance and therefore display as effective `Overdue`;
+  this matches the existing AI rule, which already treated them as overdue.
+- `payment_schedule` currently seeds the 2024-2025 1st-semester dates used by the recorded
+  data. Adjust the schedule rows when the university publishes official deadline dates.
+
+### 5. Rollback
+
+Restore the MySQL `payments`/`payment_history` backup and the Mock API `db.json` backup,
+then run `php artisan migrate:rollback` for the three new migrations. Because the parent
+ledger was never rewritten, rollback restores the original single-row-per-semester state.

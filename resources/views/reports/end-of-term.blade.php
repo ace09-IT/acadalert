@@ -23,6 +23,8 @@
 @endsection
 
 @section('content')
+@include('reports.partials.print-mode')
+
 @php
     $snapshotMeta = $snapshot['meta'] ?? [];
     $department = $snapshotMeta['department'] ?? [];

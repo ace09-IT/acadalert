@@ -6,6 +6,7 @@ use App\Repositories\Api\AcademicStructureRepository;
 use App\Repositories\Api\AttendanceRepository;
 use App\Repositories\Api\CalendarRepository;
 use App\Repositories\Api\GradeRepository;
+use App\Repositories\Api\PaymentRepository;
 use App\Repositories\Api\StudentRepository;
 use App\Services\AIStudioApiService;
 use App\Services\RiskScoringCacheService;
@@ -23,6 +24,8 @@ class RiskClassificationPipelineTest extends TestCase
     protected int $aiCalls = 0;
 
     protected array $lastBands = [];
+
+    protected array $lastStudents = [];
 
     protected function setUp(): void
     {
@@ -67,6 +70,10 @@ class RiskClassificationPipelineTest extends TestCase
             $table->integer('risk_score');
             $table->string('risk_level', 10);
             $table->string('ai_risk_level', 10)->nullable();
+            $table->string('financial_status', 20)->nullable();
+            $table->decimal('financial_balance', 10, 2)->nullable();
+            $table->json('financial_snapshot')->nullable();
+            $table->text('ai_explanation')->nullable();
             $table->json('risk_factors')->nullable();
             $table->string('scoring_method', 10)->default('ai');
             $table->string('processing_status', 20)->default('pending');
@@ -102,6 +109,7 @@ class RiskClassificationPipelineTest extends TestCase
         $ai->shouldReceive('getRiskScoresForBatch')->andReturnUsing(function (array $students, array $bands = []) {
             $this->aiCalls++;
             $this->lastBands = $bands;
+            $this->lastStudents = $students;
 
             $scores = [];
             foreach ($students as $student) {
@@ -149,13 +157,29 @@ class RiskClassificationPipelineTest extends TestCase
         $structure->shouldReceive('studentPlacements')->andReturn([]);
         $this->app->instance(AcademicStructureRepository::class, $structure);
 
+        $payments = Mockery::mock(PaymentRepository::class);
+        $payments->shouldReceive('statusesForStudents')->andReturn([
+            1 => [
+                'has_record' => true,
+                'status' => 'Overdue',
+                'stored_status' => 'Unpaid',
+                'amount' => 20000.0,
+                'paid_amount' => 0.0,
+                'balance' => 20000.0,
+                'due_date' => '2026-01-01',
+                'days_overdue' => 30,
+                'last_payment_date' => null,
+            ],
+        ]);
+
         return new RiskScoringService(
             $grades,
             $attendance,
             $calendar,
             $students,
             $ai,
-            new RiskThresholdService()
+            new RiskThresholdService(),
+            $payments
         );
     }
 
@@ -225,5 +249,19 @@ class RiskClassificationPipelineTest extends TestCase
         $result = $this->service($this->ai())->processBlock(7, 'Midterm', '2024-2025');
 
         $this->assertSame(RiskThresholdService::DEFAULTS, $result['risk_thresholds']);
+    }
+
+    public function test_the_ai_payload_carries_the_students_financial_status(): void
+    {
+        $this->service($this->ai())->processBlock(7, 'Midterm', '2024-2025');
+
+        $this->assertCount(1, $this->lastStudents);
+
+        $payload = $this->lastStudents[0];
+
+        $this->assertSame('Overdue', $payload['payment_status']);
+        $this->assertSame(20000.0, $payload['outstanding_balance']);
+        $this->assertSame('2026-01-01', $payload['payment_due_date']);
+        $this->assertSame(30, $payload['days_overdue']);
     }
 }

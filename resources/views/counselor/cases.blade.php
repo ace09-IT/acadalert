@@ -19,7 +19,8 @@
         || ($escalatedTo ?? null)
         || (request('search') ?? '') !== ''
         || (request('priority', 'all') ?? 'all') !== 'all'
-        || (request('status', 'all') ?? 'all') !== 'all';
+        || (request('status', 'all') ?? 'all') !== 'all'
+        || (($financialFilter ?? 'all') !== 'all');
 @endphp
 
 @section('page_title', $scopeLabels[$activeScope] ?? 'Caseload')
@@ -86,6 +87,18 @@
             </div>
 
             <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1" for="caseFinancial">Financial</label>
+                <select id="caseFinancial" class="form-select form-select-sm" name="financial">
+                    <option value="all" @selected(($financialFilter ?? 'all') === 'all')>All</option>
+                    <option value="risk" @selected(($financialFilter ?? 'all') === 'risk')>Financial risk</option>
+                    <option value="overdue" @selected(($financialFilter ?? 'all') === 'overdue')>Overdue</option>
+                    <option value="partial" @selected(($financialFilter ?? 'all') === 'partial')>Partial</option>
+                    <option value="unpaid" @selected(($financialFilter ?? 'all') === 'unpaid')>Unpaid</option>
+                    <option value="paid" @selected(($financialFilter ?? 'all') === 'paid')>Paid</option>
+                </select>
+            </div>
+
+            <div class="col-md-2">
                 <label class="form-label small fw-bold mb-1" for="casePriority">Priority</label>
                 <select id="casePriority" class="form-select form-select-sm" name="priority">
                     <option value="all" @selected(request('priority', 'all') === 'all')>All priorities</option>
@@ -136,6 +149,9 @@
                     @endif
                     @if(($riskLevelFilter ?? 'all') !== 'all')
                         <span class="badge bg-light text-dark border me-1">Risk: {{ $riskLevelFilter }}</span>
+                    @endif
+                    @if(($financialFilter ?? 'all') !== 'all')
+                        <span class="badge bg-light text-dark border me-1">Financial: {{ ucfirst($financialFilter) }}</span>
                     @endif
                     @if(($sortFilter ?? 'priority') !== 'priority')
                         <span class="badge bg-light text-dark border me-1">Sort: {{ str_replace('_', ' ', $sortFilter) }}</span>
@@ -197,6 +213,12 @@
                                 <span class="badge {{ $case->risk_level === 'High' ? 'badge-risk-high' : ($case->risk_level === 'Moderate' ? 'badge-risk-moderate' : 'badge-risk-low') }}">
                                     {{ $case->risk_level ?? 'N/A' }}
                                 </span>
+                                @include('counselor.partials.case-financial-badge', ['case' => $case])
+                                @if(!empty($case->ai_explanation))
+                                    <div class="small text-muted mt-1" title="{{ $case->ai_explanation }}">
+                                        <i class="fas fa-robot me-1"></i>{{ \Illuminate\Support\Str::limit($case->ai_explanation, 80) }}
+                                    </div>
+                                @endif
                             </td>
                             <td data-label="Status">
                                 <span class="badge bg-{{ $statusTone((string) $case->status) }}">
@@ -263,6 +285,7 @@
             </div>
             <form method="GET" action="{{ route('counselor.cases') }}">
                 <input type="hidden" name="scope" value="{{ $scope ?? 'all' }}">
+                <input type="hidden" name="financial" value="{{ $financialFilter ?? 'all' }}">
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="filterModalStatus">Status</label>

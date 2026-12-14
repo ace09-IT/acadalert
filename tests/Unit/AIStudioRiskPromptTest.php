@@ -23,6 +23,12 @@ class AIStudioRiskPromptTest extends TestCase
             'attendance_rate' => 72.0,
             'absences' => 4,
             'lates' => 2,
+            'payment_status' => 'Overdue',
+            'outstanding_balance' => 23712.0,
+            'tuition_amount' => 23712.0,
+            'paid_amount' => 0.0,
+            'payment_due_date' => '2026-05-28',
+            'days_overdue' => 183,
             'previous_risk' => 'Moderate',
             'program' => 'BSIT',
         ];
@@ -91,5 +97,50 @@ class AIStudioRiskPromptTest extends TestCase
         $this->assertStringContainsString('IT101 Computing: 68.5', $prompt);
         $this->assertStringContainsString('attendance_rate: 72', $prompt);
         $this->assertStringContainsString('previous_risk: Moderate', $prompt);
+    }
+
+    public function test_the_batch_prompt_carries_the_financial_status_and_weighting_guidance(): void
+    {
+        $prompt = $this->batchPrompt();
+
+        $this->assertStringContainsString('payment_status: Overdue', $prompt);
+        $this->assertStringContainsString('outstanding_balance: 23712', $prompt);
+        $this->assertStringContainsString('payment_due_date: 2026-05-28', $prompt);
+        $this->assertStringContainsString('days_overdue: 183', $prompt);
+        $this->assertStringContainsString('CONTRIBUTING risk factor', $prompt);
+        $this->assertStringContainsString('overdue tuition', $prompt);
+        $this->assertStringContainsString('Paid or No Record', $prompt);
+    }
+
+    public function test_the_single_prompt_carries_the_financial_status(): void
+    {
+        $prompt = $this->singlePrompt();
+
+        $this->assertStringContainsString('Payment status: Overdue', $prompt);
+        $this->assertStringContainsString('Outstanding balance: 23712', $prompt);
+        $this->assertStringContainsString('Payment due date: 2026-05-28', $prompt);
+    }
+
+    public function test_missing_payment_data_degrades_to_no_record_without_failing(): void
+    {
+        $student = $this->student();
+
+        unset(
+            $student['payment_status'],
+            $student['outstanding_balance'],
+            $student['tuition_amount'],
+            $student['paid_amount'],
+            $student['payment_due_date'],
+            $student['days_overdue']
+        );
+
+        $service = app(AIStudioApiService::class);
+        $method = new \ReflectionMethod($service, 'buildBatchRiskPrompt');
+        $method->setAccessible(true);
+
+        $prompt = $method->invoke($service, [$student], []);
+
+        $this->assertStringContainsString('payment_status: No Record', $prompt);
+        $this->assertStringContainsString('outstanding_balance: 0', $prompt);
     }
 }

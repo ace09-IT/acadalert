@@ -28,4 +28,9 @@ class Payment extends Model
     {
         return $this->hasMany(PaymentHistory::class);
     }
+
+    public function installments(): HasMany
+    {
+        return $this->hasMany(PaymentInstallment::class)->orderBy('installment_order');
+    }
 }

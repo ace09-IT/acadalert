@@ -5,7 +5,10 @@ namespace App\Http\Controllers\AcademicHead;
 use App\Helpers\DepartmentHelper;
 use App\Http\Controllers\Concerns\PresentsEndOfTermReports;
 use App\Http\Controllers\Controller;
+use App\Repositories\Api\StaffRepository;
+use App\Services\Reports\EndOfTermReportInsightService;
 use App\Services\Reports\EndOfTermReportService;
+use App\Services\Reports\ReportPdfCacheService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +20,14 @@ class ReportController extends Controller
 
     protected EndOfTermReportService $reports;
 
-    public function __construct(?EndOfTermReportService $reports = null)
-    {
+    protected ReportPdfCacheService $pdfCache;
+
+    public function __construct(
+        ?EndOfTermReportService $reports = null,
+        ?ReportPdfCacheService $pdfCache = null
+    ) {
         $this->reports = $reports ?? new EndOfTermReportService();
+        $this->pdfCache = $pdfCache ?? new ReportPdfCacheService();
     }
 
     public function index(Request $request)
@@ -190,6 +198,22 @@ class ReportController extends Controller
             substr($digest, 0, 16)
         ));
 
+        // Invalidate any cached PDF for this report, then pre-render the new one
+        // so the first Print/Download is instant. A cache failure must never
+        // fail the generation itself: the download path can lazily retry.
+        try {
+            $this->pdfCache->forget($reportId);
+
+            $insights = app(EndOfTermReportInsightService::class)->forReport($snapshot);
+            $pdf = $this->reports->renderPdf($snapshot, (string) $user->name, $insights);
+            $this->pdfCache->put($reportId, $digest, $pdf);
+        } catch (\Throwable $e) {
+            Log::warning('EOT PDF invalidation/pre-generation failed; the download path will retry', [
+                'report_id' => $reportId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         return redirect()
             ->route('academic-head.reports.preview', $reportId)
             ->with('success', $existing
@@ -227,19 +251,43 @@ class ReportController extends Controller
             return redirect()->route('academic-head.reports')->with('error', 'Report not found in your department.');
         }
 
+        $reportId = (int) $report->id;
+        $digest = (string) $report->digest;
         $snapshot = $this->decodeSnapshot($report);
-        $generatorName = app(\App\Repositories\Api\StaffRepository::class)->userName($report->generated_by) ?? 'Academic Head';
 
-        $insights = app(\App\Services\Reports\EndOfTermReportInsightService::class)->forReport($snapshot);
+        // `inline` (or `stream`) lets the Print button open the PDF in the
+        // browser's own viewer; the default stays a forced download.
+        $inline = $request->boolean('inline') || $request->boolean('stream');
 
-        $pdf = $this->reports->renderPdf($snapshot, $generatorName, $insights);
+        $pdf = null;
+
+        if (!$this->pdfCache->exists($reportId, $digest)) {
+            // The snapshot already carries the generator name, so the common
+            // path needs no Mock API lookup.
+            $generatorName = (string) ($snapshot['meta']['generated_by']['name'] ?? '')
+                ?: (app(StaffRepository::class)->userName($report->generated_by) ?? 'Academic Head');
+
+            $insights = app(EndOfTermReportInsightService::class)->forReport($snapshot);
+
+            $pdf = $this->reports->renderPdf($snapshot, $generatorName, $insights);
+
+            try {
+                $this->pdfCache->put($reportId, $digest, $pdf);
+            } catch (\Throwable $e) {
+                Log::warning('EOT PDF cache write failed; serving uncached bytes', [
+                    'report_id' => $reportId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
 
         $this->logActivity('EOT_REPORT_DOWNLOADED', sprintf(
-            'Downloaded the %s %s %s end-of-term report (digest %s).',
+            '%s the %s %s %s end-of-term report (digest %s).',
+            $inline ? 'Opened' : 'Downloaded',
             $report->school_year,
             $report->semester,
             $report->grading_period,
-            substr((string) $report->digest, 0, 16)
+            substr($digest, 0, 16)
         ));
 
         $filename = sprintf(
@@ -247,18 +295,27 @@ class ReportController extends Controller
             strtolower((string) ($snapshot['meta']['department']['code'] ?? 'dept')),
             $report->school_year,
             strtolower($report->grading_period),
-            substr((string) $report->digest, 0, 8)
+            substr($digest, 0, 8)
         );
 
-        // The digest is exposed so a downloaded file can be verified externally.
-        return response($pdf, 200, [
+        $headers = [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-            'Content-Length' => (string) strlen($pdf),
-            'X-Report-Digest' => (string) $report->digest,
+            'X-Report-Digest' => $digest,
             'X-Report-Computation' => 'deterministic-rule-based',
             'Cache-Control' => 'private, max-age=0, must-revalidate',
-        ]);
+        ];
+
+        if ($this->pdfCache->exists($reportId, $digest)) {
+            $response = response()->file($this->pdfCache->absolutePath($reportId, $digest), $headers);
+            $response->setContentDisposition($inline ? 'inline' : 'attachment', $filename);
+
+            return $response;
+        }
+
+        // The cache write failed; serve the freshly rendered bytes instead.
+        $headers['Content-Disposition'] = ($inline ? 'inline' : 'attachment') . '; filename="' . $filename . '"';
+
+        return response($pdf ?? '', 200, $headers);
     }
 
     public function verify(Request $request, $reportId)
@@ -330,6 +387,15 @@ class ReportController extends Controller
         }
 
         DB::table('end_of_term_reports')->where('id', $report->id)->delete();
+
+        try {
+            $this->pdfCache->forget((int) $report->id);
+        } catch (\Throwable $e) {
+            Log::warning('EOT PDF cache cleanup failed', [
+                'report_id' => (int) $report->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         $this->logActivity('EOT_REPORT_DELETED', sprintf(
             'Deleted the %s %s %s end-of-term report.',

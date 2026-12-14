@@ -107,6 +107,28 @@
     </div>
 </div>
 
+@if((int) ($financialRiskCount ?? 0) > 0)
+    <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-3 ah-reveal"
+         style="--ah-i: 0.5;">
+        <div class="d-flex align-items-center gap-3">
+            <i class="fas fa-wallet fa-2x"></i>
+            <div>
+                <div class="fw-bold">
+                    {{ number_format((int) $financialRiskCount) }} student(s) in your caseload have overdue tuition.
+                </div>
+                <div class="small">
+                    Total outstanding: &#8369;{{ number_format((float) ($financialRiskBalance ?? 0), 2) }}.
+                    Financial risk is separate from academic risk; coordinate with the Finance Office.
+                </div>
+            </div>
+        </div>
+        <a href="{{ route('counselor.cases', ['financial' => 'risk', 'scope' => 'open']) }}"
+           class="btn btn-sm btn-danger">
+            <i class="fas fa-arrow-right me-1"></i> Review financial risk
+        </a>
+    </div>
+@endif
+
 <div class="row ah-reveal" style="--ah-i: 1;">
     <div class="col-xl-6 mb-4">
         <div class="card h-100 ah-glow">

@@ -227,6 +227,12 @@
                                        class="btn btn-outline-primary" title="View report">
                                         <i class="fas fa-eye"></i>
                                     </a>
+                                    <a href="{{ route('academic-head.reports.pdf', ['reportId' => $report->id, 'inline' => 1]) }}"
+                                       class="btn btn-outline-primary"
+                                       target="_blank" rel="noopener"
+                                       title="Print report (opens the PDF)">
+                                        <i class="fas fa-print"></i>
+                                    </a>
                                     <a href="{{ route('academic-head.reports.pdf', $report->id) }}"
                                        class="btn btn-outline-danger" title="Download PDF">
                                         <i class="fas fa-file-pdf"></i>

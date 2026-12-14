@@ -47,8 +47,11 @@ class DashboardController extends Controller
             ? $structure->studentIdsInDepartment($departmentId, false)
             : array_keys($structure->studentPlacements());
 
+        $currentPeriod = $this->getCurrentPeriod();
+        $schoolYear = '2024-2025';
+
         $scopeCounts = $this->getScopeCounts($counselor->id, $scopeStudentIds);
-        $stats = $this->getStatistics($counselor->id, $departmentId);
+        $stats = $this->getStatistics($counselor->id, $departmentId, $currentPeriod, $schoolYear);
 
         // Follow-up counters are shared with the sidebar badges, so the two can
         // never disagree (memoised per request by the service).
@@ -64,6 +67,11 @@ class DashboardController extends Controller
             'resolvedCases' => $scopeCounts['resolved'],
             'overdueFollowUps' => $followUps['overdue'],
             'upcomingFollowUpCount' => $followUps['upcoming'],
+
+            'financialRiskCount' => $stats['financial_risk'] ?? 0,
+            'financialRiskBalance' => $stats['financial_balance'] ?? 0.0,
+            'currentPeriod' => $currentPeriod,
+            'schoolYear' => $schoolYear,
 
             'criticalCases' => $stats['critical'] ?? 0,
             'awaitingParent' => $stats['awaiting_parent'] ?? 0,
@@ -113,6 +121,10 @@ class DashboardController extends Controller
         $sortFilter = in_array($request->input('sort'), ['priority', 'escalated_newest', 'escalated_oldest'], true)
             ? (string) $request->input('sort')
             : 'priority';
+
+        $financialFilter = in_array($request->input('financial'), ['all', 'risk', 'overdue', 'paid', 'partial', 'unpaid'], true)
+            ? (string) $request->input('financial')
+            : 'all';
         
         $structure = app(AcademicStructureRepository::class);
         $placements = $structure->studentPlacements();
@@ -176,6 +188,15 @@ class DashboardController extends Controller
         if ($escalatedTo !== null) {
             $query->whereDate('cases.escalated_at', '<=', $escalatedTo);
         }
+
+        if ($financialFilter !== 'all') {
+            $query->whereIn('cases.student_id', $this->financialStudentIdsForFilter(
+                $financialFilter,
+                $departmentId
+                    ? $structure->studentIdsInDepartment($departmentId, false)
+                    : array_keys($placements)
+            ));
+        }
         
         // Get cases — the decorated columns come from the mock API, and
         // FIELD(cases.priority, ...) is applied as an explicit rank in PHP.
@@ -230,10 +251,6 @@ class DashboardController extends Controller
 
         
         $processedCases = $this->processCases($cases);
-        
-        $scopeCounts = $this->getScopeCounts($counselor->id, $scopeStudentIds);
-        
-        $processedCases = $this->processCases($cases);
 
         $scopeCounts = $this->getScopeCounts($counselor->id, $scopeStudentIds);
         
@@ -246,6 +263,7 @@ class DashboardController extends Controller
             'escalatedFrom' => $escalatedFrom,
             'escalatedTo' => $escalatedTo,
             'sortFilter' => $sortFilter,
+            'financialFilter' => $financialFilter,
             'counselor' => $counselor,
             'department' => $departmentId ? $structure->department($departmentId) : null,
             'departments' => $this->getFilterableDepartments($departmentId),
@@ -372,6 +390,66 @@ class DashboardController extends Controller
             ->values();
     }
 
+    /**
+     * Student ids matching a financial filter. "risk" is the canonical
+     * financial_risk flag (with an Overdue snapshot as the legacy fallback);
+     * the remaining options read the current period's persisted snapshot.
+     *
+     * @param  array<int, int>  $scopedStudentIds
+     * @return array<int, int>
+     */
+    protected function financialStudentIdsForFilter(string $filter, array $scopedStudentIds): array
+    {
+        if ($scopedStudentIds === []) {
+            return [];
+        }
+
+        if ($filter === 'risk') {
+            $flagged = DB::table('flags')
+                ->whereIn('student_id', $scopedStudentIds)
+                ->where('flag_type', 'financial_risk')
+                ->where('is_acknowledged', false)
+                ->pluck('student_id');
+
+            $overdue = DB::table('risk_scores')
+                ->whereIn('student_id', $scopedStudentIds)
+                ->where('grading_period', $this->getCurrentPeriod())
+                ->where('school_year', '2024-2025')
+                ->where('financial_status', 'Overdue')
+                ->pluck('student_id');
+
+            return $flagged
+                ->merge($overdue)
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        $status = match ($filter) {
+            'overdue' => 'Overdue',
+            'paid' => 'Paid',
+            'partial' => 'Partial',
+            'unpaid' => 'Unpaid',
+            default => null,
+        };
+
+        if ($status === null) {
+            return [];
+        }
+
+        return DB::table('risk_scores')
+            ->whereIn('student_id', $scopedStudentIds)
+            ->where('grading_period', $this->getCurrentPeriod())
+            ->where('school_year', '2024-2025')
+            ->where('financial_status', $status)
+            ->pluck('student_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     protected function normaliseFilterDate($value): ?string
     {
         if ($value === null || trim((string) $value) === '') {
@@ -466,6 +544,39 @@ class DashboardController extends Controller
             $riskFactors = $this->recommendationText->factors($forwardedRecommendation->risk_factors ?? null);
         }
 
+        // The AI's stored one-line rationale for this score (no new AI call).
+        $aiExplanation = $currentRiskRow->ai_explanation ?? null;
+
+        // Financial evidence exactly as it was when this score was produced.
+        // The snapshot is authoritative — no live payment read here, so the page
+        // can never disagree with the score it explains.
+        $financial = $this->financialSnapshotFor($currentRiskRow);
+        $financialSnapshotMissing = $this->financialSnapshotMissing($currentRiskRow);
+        $financialCapturedAt = $currentRiskRow->updated_at ?? null;
+
+        // "Before" = the escalation-period snapshot; "after" = the latest score
+        // row, so a cleared balance is visible even when the score is pending.
+        $escalationPeriod = $escalation->grading_period ?? $currentPeriod;
+        $financialBeforeRow = $riskHistory->firstWhere('grading_period', $escalationPeriod)
+            ?? $riskHistory->first()
+            ?? $currentRiskRow;
+        $financialAfterRow = $riskHistory->last() ?? $currentRiskRow;
+
+        $financialBefore = $this->financialSnapshotFor($financialBeforeRow);
+        $financialAfter = $this->financialSnapshotFor($financialAfterRow);
+
+        // The flag is the canonical financial-risk marker; the snapshot status is
+        // the fallback so legacy rows without a flag still surface the risk.
+        $financialRiskFlag = DB::table('flags')
+            ->where('student_id', $case->student_id)
+            ->where('flag_type', 'financial_risk')
+            ->where('is_acknowledged', false)
+            ->orderByDesc('id')
+            ->first();
+
+        $hasFinancialRisk = (($financial['status'] ?? null) === 'Overdue')
+            || ($financialRiskFlag !== null && ($financial['status'] ?? null) !== 'Paid');
+
         $riskTrend = $this->buildRiskTrend($riskHistory);
 
         // 4. per-subject grades for this period + average (mock API :3000)
@@ -489,6 +600,14 @@ class DashboardController extends Controller
             'currentRiskScore' => $currentRiskScore,
             'forwardedRecommendation' => $forwardedRecommendation,
             'riskFactors' => $riskFactors,
+            'aiExplanation' => $aiExplanation,
+            'financial' => $financial,
+            'financialRiskFlag' => $financialRiskFlag,
+            'hasFinancialRisk' => $hasFinancialRisk,
+            'financialCapturedAt' => $financialCapturedAt,
+            'financialSnapshotMissing' => $financialSnapshotMissing,
+            'financialBefore' => $financialBefore,
+            'financialAfter' => $financialAfter,
             'riskTrend' => $riskTrend,
             'grades' => $grades,
             'attendance' => $attendance,
@@ -500,6 +619,7 @@ class DashboardController extends Controller
     $request->validate([
         'session_date' => 'required|date',
         'session_type' => 'required|in:In-person,Phone,Phone Call,Virtual,Email,Parent Meeting',
+        'intervention_type' => 'nullable|in:Academic,Attendance,Financial,Behavioral,Other',
         'notes' => 'required|string|min:5',
         'action_taken' => 'nullable|string',
         'follow_up_date' => 'nullable|date|after:session_date',
@@ -516,6 +636,7 @@ class DashboardController extends Controller
             'case_id' => $caseId,
             'session_date' => $request->session_date,
             'session_type' => $request->session_type,
+            'intervention_type' => $request->intervention_type,
             'notes' => $request->notes,
             'action_taken' => $request->action_taken,
             'follow_up_date' => $request->follow_up_date,
@@ -773,7 +894,7 @@ class DashboardController extends Controller
     return redirect()->back()->with('success', 'Status updated successfully.');
 }
     
-    protected function getStatistics($counselorId, $departmentId = null)
+    protected function getStatistics($counselorId, $departmentId = null, ?string $period = null, string $schoolYear = '2024-2025')
     {
         $stats = [];
         
@@ -821,6 +942,49 @@ class DashboardController extends Controller
         $stats['avg_response_time'] = $responseDays->isNotEmpty()
             ? round($responseDays->avg(), 1)
             : 0.0;
+
+        // Financial risk is a caseload-level signal: the canonical flag plus
+        // any Overdue snapshot (legacy rows may have no flag). The balance is
+        // read from the same persisted snapshot the score used.
+        $caseloadStudentIds = (clone $baseQuery)
+            ->select('cases.student_id')
+            ->distinct()
+            ->pluck('cases.student_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $stats['financial_risk'] = 0;
+        $stats['financial_balance'] = 0.0;
+
+        if ($caseloadStudentIds !== []) {
+            $period = $period ?: $this->getCurrentPeriod();
+
+            $flagged = DB::table('flags')
+                ->whereIn('student_id', $caseloadStudentIds)
+                ->where('flag_type', 'financial_risk')
+                ->where('is_acknowledged', false)
+                ->pluck('student_id');
+
+            $overdue = DB::table('risk_scores')
+                ->whereIn('student_id', $caseloadStudentIds)
+                ->where('grading_period', $period)
+                ->where('school_year', $schoolYear)
+                ->where('financial_status', 'Overdue')
+                ->pluck('student_id');
+
+            $stats['financial_risk'] = $flagged
+                ->merge($overdue)
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->count();
+
+            $stats['financial_balance'] = (float) DB::table('risk_scores')
+                ->whereIn('student_id', $caseloadStudentIds)
+                ->where('grading_period', $period)
+                ->where('school_year', $schoolYear)
+                ->where('financial_status', 'Overdue')
+                ->sum('financial_balance');
+        }
         
         return $stats;
     }
@@ -850,12 +1014,37 @@ class DashboardController extends Controller
 
         $effectiveness = $this->buildEffectivenessMap($cases);
 
+        // One batched read per list: the AI rationale and the financial snapshot
+        // for the current period, plus the canonical financial-risk flag.
+        $studentIds = $cases->pluck('student_id')->unique()->values()->all();
+
+        $riskRows = DB::table('risk_scores')
+            ->whereIn('student_id', $studentIds)
+            ->where('grading_period', $this->getCurrentPeriod())
+            ->where('school_year', '2024-2025')
+            ->get(['student_id', 'ai_explanation', 'financial_status', 'financial_balance'])
+            ->keyBy(fn ($row) => (int) $row->student_id);
+
+        $financialRiskStudentIds = DB::table('flags')
+            ->whereIn('student_id', $studentIds)
+            ->where('flag_type', 'financial_risk')
+            ->where('is_acknowledged', false)
+            ->select('student_id')
+            ->distinct()
+            ->pluck('student_id')
+            ->map(fn ($id) => (int) $id)
+            ->flip();
+
         $processed = [];
         
         foreach ($cases as $case) {
             $lastSessionDate = $lastSessions[$case->id] ?? null;
             $followUpDate = $followUps[$case->id] ?? null;
             $improvement = $effectiveness[$case->id] ?? null;
+            $riskRow = $riskRows[(int) $case->student_id] ?? null;
+            $financialStatus = $riskRow->financial_status ?? null;
+            $hasFinancialRisk = $financialRiskStudentIds->has((int) $case->student_id)
+                || $financialStatus === 'Overdue';
             
             $processed[] = (object) [
                 'id' => $case->id,
@@ -867,6 +1056,10 @@ class DashboardController extends Controller
                 'last_session_date' => $lastSessionDate ? date('M d, Y', strtotime((string) $lastSessionDate)) : 'No sessions',
                 'follow_up_date' => $followUpDate ? date('M d, Y', strtotime((string) $followUpDate)) : null,
                 'improvement' => $improvement,
+                'financial_status' => $financialStatus,
+                'financial_balance' => $riskRow->financial_balance ?? null,
+                'has_financial_risk' => $hasFinancialRisk,
+                'ai_explanation' => $riskRow->ai_explanation ?? null,
                 'escalated_at' => $case->escalated_at,
             ];
         }
@@ -904,6 +1097,42 @@ class DashboardController extends Controller
         return $student;
     }
     
+    /**
+     * Normalise the stored payment snapshot into the shape the view expects.
+     * Missing snapshots fall back to the two snapshot columns, so legacy rows
+     * still show a status without a live payment API call.
+     *
+     * @return array<string, mixed>
+     */
+    protected function financialSnapshotFor(?object $row): array
+    {
+        $snapshot = $row && is_string($row->financial_snapshot ?? null)
+            ? json_decode((string) $row->financial_snapshot, true)
+            : null;
+
+        if (is_array($snapshot)) {
+            return $snapshot;
+        }
+
+        return [
+            'has_record' => false,
+            'status' => $row->financial_status ?? 'No Record',
+            'stored_status' => null,
+            'amount' => 0.0,
+            'paid_amount' => 0.0,
+            'balance' => (float) ($row->financial_balance ?? 0),
+            'due_date' => null,
+            'days_overdue' => 0,
+            'last_payment_date' => null,
+        ];
+    }
+
+    protected function financialSnapshotMissing(?object $row): bool
+    {
+        return !($row && is_string($row->financial_snapshot ?? null)
+            && is_array(json_decode((string) $row->financial_snapshot, true)));
+    }
+
     protected function calculateImprovement($riskHistory, $initialScore)
     {
         if ($riskHistory->isEmpty()) {

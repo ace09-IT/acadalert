@@ -62,12 +62,12 @@ class AIStudioInterventionPromptTest extends TestCase
         $this->assertStringContainsString('coaching and academic advising are ONE action', $prompt);
     }
 
-    public function test_it_lists_only_the_six_canonical_actions(): void
+    public function test_it_lists_all_canonical_actions_including_finance_referral(): void
     {
         $prompt = $this->prompt();
 
         $this->assertStringContainsString(
-            'Available actions: tutoring, counseling, study_skills, attendance_monitoring, parent_meeting, career_guidance',
+            'Available actions: tutoring, counseling, study_skills, attendance_monitoring, parent_meeting, career_guidance, finance_referral',
             $prompt
         );
 
@@ -115,5 +115,34 @@ class AIStudioInterventionPromptTest extends TestCase
         $this->assertStringContainsString('"action"', $prompt);
         $this->assertStringContainsString('"details"', $prompt);
         $this->assertStringContainsString('"priority"', $prompt);
+    }
+
+    public function test_it_surfaces_the_financial_status_and_the_finance_referral_trigger(): void
+    {
+        $service = app(AIStudioApiService::class);
+        $method = new \ReflectionMethod($service, 'buildInterventionPrompt');
+        $method->setAccessible(true);
+
+        $prompt = $method->invoke($service, [
+            'id' => 168,
+            'name' => 'Wendy Santiago',
+            'program' => 'BSIT',
+            'risk_level' => 'High',
+            'subjects' => [],
+            'total_subjects' => 0,
+            'failing_subjects' => 0,
+            'avg_grade' => 65.38,
+            'attendance_rate' => 97.06,
+            'payment_status' => 'Overdue',
+            'outstanding_balance' => 23712.0,
+            'payment_due_date' => '2026-05-28',
+            'days_overdue' => 183,
+        ], []);
+
+        $this->assertStringContainsString('Payment Status: Overdue', $prompt);
+        $this->assertStringContainsString('Outstanding Balance: 23712', $prompt);
+        $this->assertStringContainsString('finance_referral', $prompt);
+        $this->assertStringContainsString('always include finance_referral', $prompt);
+        $this->assertStringContainsString('payment Overdue, or Unpaid/Partial with a balance', $prompt);
     }
 }

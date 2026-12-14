@@ -1,0 +1,236 @@
+digraph acadalerts {
+  graph [bgcolor="white", fontname="Helvetica", fontsize=18,
+         labelloc="t", label="Database schema: AcadAlert (local MySQL)"];
+  node [shape="none", fontname="Helvetica", fontsize=10];
+  edge [dir="both", arrowtail="tee", arrowhead="crow", color="#2b3440"];
+
+  users [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>users</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">name <FONT COLOR="#9aa7b8">VARCHAR(255)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">email <FONT COLOR="#9aa7b8">VARCHAR(255)</FONT> <FONT COLOR="#d9772e"><B>uq</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">email_verified_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">password <FONT COLOR="#9aa7b8">VARCHAR(255)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">role <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">is_active <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">remember_token <FONT COLOR="#9aa7b8">VARCHAR(100)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  risk_scores [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>risk_scores</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_score <FONT COLOR="#9aa7b8">INT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_level <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">ai_risk_level <FONT COLOR="#9aa7b8">VARCHAR(10)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">financial_status <FONT COLOR="#9aa7b8">VARCHAR(20)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">financial_balance <FONT COLOR="#9aa7b8">DECIMAL(10,2)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">financial_snapshot <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">ai_explanation <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_factors <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">scoring_method <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">ai_response_raw <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">api_attempt_count <FONT COLOR="#9aa7b8">INT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">last_api_error <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">processing_status <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  risk_score_cache [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>risk_score_cache</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">block_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">VARCHAR(20)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">payload <FONT COLOR="#9aa7b8">LONGTEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  risk_overrides [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>risk_overrides</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">original_risk_score_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">overridden_by <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">original_risk_score <FONT COLOR="#9aa7b8">INT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">original_risk_level <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">new_risk_level <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">reason <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  intervention_recommendations [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>intervention_recommendations</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">VARCHAR(20)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(20)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_factors <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">suggested_actions <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">generated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  student_recommendation_tracking [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>student_recommendation_tracking</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">recommendation_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">is_completed <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">completed_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  flags [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>flags</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">flag_type <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">severity <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">message <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">is_acknowledged <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">escalated_to_counselor_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">consecutive_periods_count <FONT COLOR="#9aa7b8">INT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  escalations [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>escalations</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">escalated_by <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">case_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_recommendation_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">notes <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">escalated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  cases [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>cases</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">counselor_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">escalated_by <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">escalated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">priority <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">status <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_level_at_escalation <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">risk_score_at_escalation <FONT COLOR="#9aa7b8">INT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_recommendation <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_included <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_edited <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_source_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">resolved_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">resolved_reason <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">reopened_from_case_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  case_sessions [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>case_sessions</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">case_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">session_date <FONT COLOR="#9aa7b8">DATE</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">session_type <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">intervention_type <FONT COLOR="#9aa7b8">VARCHAR(20)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">notes <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">action_taken <FONT COLOR="#9aa7b8">TEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">follow_up_date <FONT COLOR="#9aa7b8">DATE</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">status_after_session <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  alert_acknowledgments [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>alert_acknowledgments</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">student_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">flag_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">acknowledged_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">ip_address <FONT COLOR="#9aa7b8">VARCHAR(45)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  end_of_term_reports [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>end_of_term_reports</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">department_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">school_year <FONT COLOR="#9aa7b8">VARCHAR(9)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">semester <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">period_number <FONT COLOR="#9aa7b8">TINYINT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">total_monitored <FONT COLOR="#9aa7b8">INT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">low_count <FONT COLOR="#9aa7b8">INT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">moderate_count <FONT COLOR="#9aa7b8">INT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">high_count <FONT COLOR="#9aa7b8">INT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">low_percentage <FONT COLOR="#9aa7b8">DECIMAL(5,2)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">moderate_percentage <FONT COLOR="#9aa7b8">DECIMAL(5,2)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">high_percentage <FONT COLOR="#9aa7b8">DECIMAL(5,2)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">previous_grading_period <FONT COLOR="#9aa7b8">ENUM</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">snapshot <FONT COLOR="#9aa7b8">LONGTEXT</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">digest <FONT COLOR="#9aa7b8">CHAR(64)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">generated_by <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">generated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">is_shared <FONT COLOR="#9aa7b8">TINYINT(1)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">shared_roles <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">shared_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">shared_by <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+  audit_logs [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2f6fd0">
+      <TR><TD BGCOLOR="#2f6fd0" ALIGN="LEFT"><FONT COLOR="white"><B>audit_logs</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>pk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">user_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT> <FONT COLOR="#d9772e"><B>fk</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">action <FONT COLOR="#9aa7b8">VARCHAR(100)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">model_type <FONT COLOR="#9aa7b8">VARCHAR(100)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">model_id <FONT COLOR="#9aa7b8">BIGINT UNSIGNED</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">old_values <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">new_values <FONT COLOR="#9aa7b8">JSON</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">ip_address <FONT COLOR="#9aa7b8">VARCHAR(45)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">created_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">updated_at <FONT COLOR="#9aa7b8">TIMESTAMP</FONT></TD></TR>
+    </TABLE>>];
+
+  users -> risk_overrides;
+  users -> escalations;
+  users -> cases;
+  users -> end_of_term_reports;
+  users -> end_of_term_reports;
+  users -> audit_logs;
+  risk_scores -> risk_overrides;
+  intervention_recommendations -> student_recommendation_tracking;
+  intervention_recommendations -> escalations;
+  intervention_recommendations -> cases;
+  cases -> escalations;
+  cases -> case_sessions;
+  flags -> alert_acknowledgments;
+}

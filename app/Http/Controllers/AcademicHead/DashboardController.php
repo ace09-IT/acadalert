@@ -7,6 +7,7 @@ use App\Helpers\DepartmentHelper;
 use App\Repositories\Api\AcademicStructureRepository;
 use App\Repositories\Api\AttendanceSummaryRepository;
 use App\Repositories\Api\GradeRepository;
+use App\Repositories\Api\PaymentRepository;
 use App\Repositories\Api\StudentRepository;
 use App\Repositories\Api\SubjectRepository;
 use App\Repositories\Local\RiskScoreRepository;
@@ -229,6 +230,26 @@ class DashboardController extends Controller
         } elseif ($student->attendance < 80) {
             $attendanceColor = 'text-warning';
         }
+
+        $paymentStatus = $student->payment_status ?? 'No Record';
+        $paymentBadgeClass = match ($paymentStatus) {
+            'Paid' => 'bg-success',
+            'Partial' => 'bg-warning text-dark',
+            'Unpaid' => 'bg-secondary',
+            'Overdue' => 'bg-danger',
+            default => 'bg-light text-muted',
+        };
+        $paymentBalance = (float) ($student->payment_balance ?? 0);
+        $paymentBlockedPeriod = $student->payment_blocked_period ?? null;
+        $paymentBadgeLabel = $paymentStatus;
+
+        if ($paymentStatus === 'Overdue' && $paymentBlockedPeriod) {
+            $paymentBadgeLabel = 'Overdue: ' . $paymentBlockedPeriod;
+        } elseif ($paymentStatus === 'Partial' && $paymentBlockedPeriod) {
+            $paymentBadgeLabel = 'Partial: ' . $paymentBlockedPeriod;
+        } elseif (in_array($paymentStatus, ['Unpaid'], true) && $paymentBlockedPeriod) {
+            $paymentBadgeLabel = 'Unpaid: ' . $paymentBlockedPeriod;
+        }
         
         $trendDisplay = '';
         $trendIcon = '';
@@ -289,6 +310,15 @@ class DashboardController extends Controller
             'status_display' => $statusDisplay,
             'status_class' => $statusClass,
             'status_icon' => $statusIcon,
+            'payment_status' => $paymentStatus,
+            'payment_badge_class' => $paymentBadgeClass,
+            'payment_balance' => $paymentBalance,
+            'payment_balance_formatted' => number_format($paymentBalance, 2),
+            'payment_due_date' => $student->payment_due_date ?? null,
+            'payment_days_overdue' => (int) ($student->payment_days_overdue ?? 0),
+            'payment_blocked_period' => $paymentBlockedPeriod,
+            'payment_badge_label' => $paymentBadgeLabel,
+            'payment_installments' => $student->payment_installments ?? [],
         ];
     }
     
@@ -358,6 +388,11 @@ class DashboardController extends Controller
         
         $attendance = collect(app(AttendanceSummaryRepository::class)
             ->averageAttendanceRows($studentIds, $currentPeriod, $schoolYear));
+
+        // Financial status is a contributing risk input; the roster surfaces it so
+        // the Academic Head can see the whole picture on one screen.
+        $payments = collect(app(PaymentRepository::class)
+            ->statusesForStudents($studentIds, $schoolYear));
         
         $openCases = DB::table('cases')
             ->whereIn('student_id', $studentIds)
@@ -409,6 +444,8 @@ class DashboardController extends Controller
                 else $trend = 'stable';
             }
             
+            $payment = $payments->get($student->id, []);
+
             $baseStudent = (object) [
                 'id' => $student->id,
                 'first_name' => $student->first_name,
@@ -422,6 +459,12 @@ class DashboardController extends Controller
                 'has_open_case' => $hasOpenCase,
                 'is_critical' => $isCritical,
                 'trend' => $trend,
+                'payment_status' => $payment['status'] ?? 'No Record',
+                'payment_balance' => $payment['balance'] ?? 0.0,
+                'payment_due_date' => $payment['due_date'] ?? null,
+                'payment_days_overdue' => $payment['days_overdue'] ?? 0,
+                'payment_blocked_period' => $payment['blocked_period'] ?? null,
+                'payment_installments' => $payment['installments'] ?? [],
             ];
             
             $studentData[] = $this->prepareStudentDisplayData($baseStudent);
@@ -515,6 +558,37 @@ class DashboardController extends Controller
             ? 'badge-risk-'.strtolower($riskLevel)
             : 'badge-secondary';
 
+        // Financial evidence exactly as it was when the score was produced. The
+        // snapshot is authoritative — no live payment read here, so this page can
+        // never disagree with the score it explains.
+        $snapshot = $risk && is_string($risk->financial_snapshot ?? null)
+            ? json_decode((string) $risk->financial_snapshot, true)
+            : null;
+
+        $paymentSnapshotMissing = !is_array($snapshot);
+
+        $payment = is_array($snapshot) ? $snapshot : [
+            'has_record' => false,
+            'status' => 'Not Recorded',
+            'stored_status' => null,
+            'amount' => 0.0,
+            'paid_amount' => 0.0,
+            'balance' => 0.0,
+            'due_date' => null,
+            'days_overdue' => 0,
+            'last_payment_date' => null,
+            'installments' => [],
+            'blocked_period' => null,
+        ];
+
+        $paymentCapturedAt = $risk->updated_at ?? null;
+        $aiExplanation = $risk->ai_explanation ?? null;
+
+        $riskFactors = $risk ? (json_decode((string) $risk->risk_factors, true) ?? []) : [];
+        if (!is_array($riskFactors)) {
+            $riskFactors = [];
+        }
+
         return view('academic-head.student-basis', [
             'block' => $block,
             'blockId' => $blockId,
@@ -530,6 +604,11 @@ class DashboardController extends Controller
             'riskScore' => $riskScore,
             'riskLevel' => $riskLevel,
             'riskBadgeClass' => $riskBadgeClass,
+            'payment' => $payment,
+            'paymentCapturedAt' => $paymentCapturedAt,
+            'paymentSnapshotMissing' => $paymentSnapshotMissing,
+            'aiExplanation' => $aiExplanation,
+            'riskFactors' => $riskFactors,
             'subjectIndex' => app(SubjectRepository::class)->keyedById(),
         ]);
     }

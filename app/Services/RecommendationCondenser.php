@@ -46,6 +46,15 @@ class RecommendationCondenser
         'career_guidance' => [
             'career_guidance',
         ],
+        'finance_referral' => [
+            'finance_referral',
+            'finance_office',
+            'financial_counseling',
+            'financial_aid',
+            'payment_plan',
+            'tuition_payment_plan',
+            'scholarship_office',
+        ],
     ];
 
     protected const JUSTIFICATION_PATTERN = '/[,\s]+(?:due to|because|since|given that|'
@@ -70,7 +79,12 @@ class RecommendationCondenser
         $this->text = $text ?? new RecommendationTextService();
     }
 
-    public function condense($value): array
+    /**
+     * @param  mixed  $value  Raw recommendation payload (JSON, array or text).
+     * @param  array<int, string>  $mustKeepFamilies  Families that must survive the
+     *        3-action cap (e.g. finance_referral when tuition is overdue).
+     */
+    public function condense($value, array $mustKeepFamilies = []): array
     {
         $actions = $this->text->actions($value);
 
@@ -131,7 +145,40 @@ class RecommendationCondenser
         // urgent actions and the page always reads most-to-least important.
         usort($kept, fn (array $a, array $b) => ($rank[$a['priority']] ?? 1) <=> ($rank[$b['priority']] ?? 1));
 
+        if ($mustKeepFamilies !== []) {
+            $kept = $this->reserveMustKeep($kept, $mustKeepFamilies);
+        }
+
         return array_slice($kept, 0, self::MAX_ACTIONS);
+    }
+
+    /**
+     * Guarantee a must-keep action survives the 3-action cap. If it is still in
+     * the candidate list but would be sliced off, it replaces the least urgent
+     * kept action. The 1-3 action limit itself is never exceeded.
+     *
+     * @param  array<int, array<string, string>>  $kept
+     * @param  array<int, string>  $mustKeepFamilies
+     * @return array<int, array<string, string>>
+     */
+    protected function reserveMustKeep(array $kept, array $mustKeepFamilies): array
+    {
+        if (count($kept) <= self::MAX_ACTIONS) {
+            return $kept;
+        }
+
+        $slice = array_slice($kept, 0, self::MAX_ACTIONS);
+        $reserve = array_slice($kept, self::MAX_ACTIONS);
+
+        foreach ($reserve as $action) {
+            if (in_array($action['action'], $mustKeepFamilies, true)) {
+                $slice[self::MAX_ACTIONS - 1] = $action;
+
+                return array_values($slice);
+            }
+        }
+
+        return $kept;
     }
 
     protected function family(string $label): string

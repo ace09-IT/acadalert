@@ -8,13 +8,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class PaymentHistory extends Model
 {
     protected $fillable = [
-        'payment_id', 'action', 'old_status', 'new_status',
+        'payment_id', 'payment_installment_id', 'action', 'old_status', 'new_status',
         'amount_changed', 'performed_by', 'notes'
     ];
 
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    public function installment(): BelongsTo
+    {
+        return $this->belongsTo(PaymentInstallment::class, 'payment_installment_id');
     }
 
     public function performedBy(): BelongsTo

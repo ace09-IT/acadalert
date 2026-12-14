@@ -414,7 +414,55 @@ class RiskScoringController extends Controller
                     }
                 }
             }
+
+            $this->generateFinancialRiskFlag($student, $period, $schoolYear);
         }
+    }
+
+    /**
+     * Overdue tuition is its own risk dimension: flag it regardless of the
+     * academic risk level, once per student / period / school year.
+     *
+     * @param  array<string, mixed>  $student
+     */
+    protected function generateFinancialRiskFlag(array $student, string $period, string $schoolYear): void
+    {
+        if (($student['financial_status'] ?? null) !== 'Overdue') {
+            return;
+        }
+
+        $studentId = $student['student_id'] ?? null;
+
+        if ($studentId === null) {
+            return;
+        }
+
+        $exists = DB::table('flags')
+            ->where('student_id', $studentId)
+            ->where('grading_period', $period)
+            ->where('school_year', $schoolYear)
+            ->where('flag_type', 'financial_risk')
+            ->exists();
+
+        if ($exists) {
+            return;
+        }
+
+        DB::table('flags')->insert([
+            'student_id' => $studentId,
+            'grading_period' => $period,
+            'school_year' => $schoolYear,
+            'semester' => '1st',
+            'flag_type' => 'financial_risk',
+            'severity' => 'medium',
+            'message' => !empty($student['financial_blocked_period'])
+                ? 'Unpaid ' . $student['financial_blocked_period'] . ' tuition installment. The exam permit is blocked; contact the Finance Office.'
+                : 'Your tuition balance is overdue. Contact the Finance Office.',
+            'is_acknowledged' => false,
+            'consecutive_periods_count' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     protected function getPreviousPeriod(string $current): string

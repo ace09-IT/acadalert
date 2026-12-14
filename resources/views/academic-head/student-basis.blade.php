@@ -78,7 +78,7 @@
                     <div class="text-muted small">Risk score</div>
                 </div>
                 <div class="col-md-6">
-                    <p class="mb-3">The basis below shows the per-subject grades and attendance that feed the AI risk score for <strong>{{ $currentPeriod }}</strong>. Use it to verify why the student was scored {{ $riskLevel }}.</p>
+                    <p class="mb-3">The basis below shows the per-subject grades, attendance and payment status that feed the AI risk score for <strong>{{ $currentPeriod }}</strong>. Use it to verify why the student was scored {{ $riskLevel }}.</p>
                     @php
                         $riskBand = match (true) {
                             $riskScore >= 75 => ['High', 'border-danger', 'badge-risk-high'],
@@ -89,6 +89,157 @@
                     <span class="badge {{ $riskBand[2] }} fw-bold">{{ $riskBand[0] }} risk &mdash; score {{ $riskScore }}</span>
                 </div>
             </div>
+        </div>
+    </div>
+
+    @php
+        $paymentStatus = $payment['status'] ?? 'No Record';
+        $paymentBadgeClass = match ($paymentStatus) {
+            'Paid' => 'bg-success',
+            'Partial' => 'bg-warning text-dark',
+            'Unpaid' => 'bg-secondary',
+            'Overdue' => 'bg-danger',
+            default => 'bg-light text-muted',
+        };
+
+        $paymentCapturedLabel = $paymentCapturedAt
+            ? \Carbon\Carbon::parse($paymentCapturedAt)->format('M d, Y h:i A')
+            : null;
+    @endphp
+
+    <!-- Financial status: a contributing input to the AI risk score -->
+    <div class="card ah-glow mb-4">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <span><i class="fas fa-wallet me-2"></i> Financial Status &mdash; {{ $schoolYear }} &middot; 1st Semester</span>
+            <div class="d-flex align-items-center gap-2">
+                @if ($paymentCapturedLabel)
+                    <span class="badge bg-light text-dark">As scored {{ $paymentCapturedLabel }}</span>
+                @endif
+                <span class="badge {{ $paymentBadgeClass }}">{{ $paymentStatus }}</span>
+            </div>
+        </div>
+        <div class="card-body">
+            @if ($paymentSnapshotMissing ?? false)
+                <div class="alert alert-warning mb-0">
+                    <i class="fas fa-triangle-exclamation me-2"></i>
+                    <strong>Financial snapshot not recorded.</strong>
+                    This score predates financial snapshots. Re-run risk scoring to capture the payment
+                    evidence that contributed to it.
+                </div>
+            @elseif (!($payment['has_record'] ?? false))
+                <div class="text-center text-muted py-3">
+                    <i class="fas fa-file-invoice-dollar fa-2x d-block mb-2"></i>
+                    <div>No payment record found for this student and school year.</div>
+                </div>
+            @else
+                <div class="row g-3 text-center">
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card primary h-100">
+                            <div class="stat-icon"><i class="fas fa-money-check-alt"></i></div>
+                            <div class="stat-number">&#8369;{{ number_format((float) ($payment['amount'] ?? 0), 2) }}</div>
+                            <div class="stat-label">Tuition Amount</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card success h-100">
+                            <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+                            <div class="stat-number">&#8369;{{ number_format((float) ($payment['paid_amount'] ?? 0), 2) }}</div>
+                            <div class="stat-label">Amount Paid</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card {{ ($payment['balance'] ?? 0) > 0 ? 'danger' : 'success' }} h-100">
+                            <div class="stat-icon"><i class="fas fa-balance-scale"></i></div>
+                            <div class="stat-number">&#8369;{{ number_format((float) ($payment['balance'] ?? 0), 2) }}</div>
+                            <div class="stat-label">Outstanding Balance</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card info h-100">
+                            <div class="stat-icon"><i class="fas fa-calendar-day"></i></div>
+                            <div class="stat-number">{{ $payment['due_date'] ?? 'N/A' }}</div>
+                            <div class="stat-label">Due Date</div>
+                        </div>
+                    </div>
+                </div>
+
+                @if(!empty($payment['installments']))
+                    <div class="table-responsive mt-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Exam Period</th>
+                                    <th class="text-end">Amount</th>
+                                    <th class="text-end">Paid</th>
+                                    <th class="text-end">Balance</th>
+                                    <th>Due Date</th>
+                                    <th>Status</th>
+                                    <th>Permit</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($payment['installments'] as $installment)
+                                    @php
+                                        $permit = (string) ($installment['permit_status'] ?? '');
+                                        $badge = match (true) {
+                                            $permit === 'Blocked' => 'bg-danger',
+                                            ($installment['status'] ?? '') === 'Paid' => 'bg-success',
+                                            $permit === 'Partial' => 'bg-warning text-dark',
+                                            default => 'bg-secondary',
+                                        };
+                                    @endphp
+                                    <tr class="{{ $permit === 'Blocked' ? 'table-danger' : '' }}">
+                                        <td class="fw-semibold">{{ $installment['period'] }}</td>
+                                        <td class="text-end">&#8369;{{ number_format((float) ($installment['amount'] ?? 0), 2) }}</td>
+                                        <td class="text-end">&#8369;{{ number_format((float) ($installment['paid_amount'] ?? 0), 2) }}</td>
+                                        <td class="text-end">&#8369;{{ number_format((float) ($installment['balance'] ?? 0), 2) }}</td>
+                                        <td>{{ $installment['due_date'] ?? '—' }}</td>
+                                        <td><span class="badge {{ $badge }}">{{ $installment['status'] ?? 'Unpaid' }}</span></td>
+                                        <td>
+                                            <span class="badge {{ $permit === 'Blocked' ? 'bg-danger' : ($permit === 'Cleared' ? 'bg-success' : 'bg-secondary') }}">
+                                                {{ $permit !== '' ? $permit : '—' }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <p class="small text-muted mt-3 mb-0">
+                    <i class="fas fa-info-circle me-1"></i>
+                    This snapshot is the payment evidence the AI used when this score was produced.
+                    @if (($payment['days_overdue'] ?? 0) > 0)
+                        The balance is <strong class="text-danger">{{ $payment['days_overdue'] }} day(s) overdue</strong>.
+                    @elseif (($payment['balance'] ?? 0) > 0)
+                        The balance is due on {{ $payment['due_date'] ?? 'N/A' }}.
+                    @else
+                        The account is fully paid.
+                    @endif
+                </p>
+            @endif
+        </div>
+    </div>
+
+    <!-- The exact risk factors the AI returned for this score -->
+    <div class="card ah-glow mb-4">
+        <div class="card-header bg-primary text-white">
+            <span><i class="fas fa-clipboard-list me-2"></i> AI Risk Factors &mdash; {{ $currentPeriod }}</span>
+        </div>
+        <div class="card-body">
+            @if (!empty($aiExplanation))
+                <p class="mb-3"><strong>AI explanation:</strong> {{ $aiExplanation }}</p>
+            @endif
+            @if (!empty($riskFactors))
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach ($riskFactors as $factor)
+                        <span class="badge bg-secondary">{{ $factor }}</span>
+                    @endforeach
+                </div>
+            @else
+                <div class="text-muted">No AI risk factors recorded for this period.</div>
+            @endif
         </div>
     </div>
 

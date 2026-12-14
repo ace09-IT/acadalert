@@ -345,6 +345,9 @@
                             <a href="{{ route('student.attendance') }}" class="list-group-item list-group-item-action bg-transparent text-white border-0 {{ request()->routeIs('student.attendance') ? 'active-sidebar' : '' }}">
                                 <i class="fas fa-clipboard-check me-2"></i> Attendance
                             </a>
+                            <a href="{{ route('student.payments') }}" class="list-group-item list-group-item-action bg-transparent text-white border-0 {{ request()->routeIs('student.payments') ? 'active-sidebar' : '' }}">
+                                <i class="fas fa-wallet me-2"></i> My Payments
+                            </a>
                             <a href="{{ route('student.recommendations') }}" class="list-group-item list-group-item-action bg-transparent text-white border-0 {{ request()->routeIs('student.recommendations') ? 'active-sidebar' : '' }}">
                                 <i class="fas fa-lightbulb me-2"></i> Recommendations
                                 @php
@@ -411,7 +414,7 @@
                     
                     <div id="chartErrorContainer" style="display: none;"></div>
                     
-                    <div class="d-flex justify-content-between align-items-center mt-3 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mt-3 mb-4" data-page-header>
                         <h1 class="h3 mb-0 text-gray-800">@yield('page_title', 'Dashboard')</h1>
                         @yield('page_actions')
                     </div>

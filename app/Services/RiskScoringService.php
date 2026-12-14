@@ -6,6 +6,7 @@ use App\Repositories\Api\AcademicStructureRepository;
 use App\Repositories\Api\AttendanceRepository;
 use App\Repositories\Api\CalendarRepository;
 use App\Repositories\Api\GradeRepository;
+use App\Repositories\Api\PaymentRepository;
 use App\Repositories\Api\StudentRepository;
 use App\Repositories\Local\RiskScoreRepository;
 use Illuminate\Support\Facades\DB;
@@ -31,13 +32,17 @@ class RiskScoringService
     /** Student records — external mock API. */
     protected StudentRepository $studentRepo;
 
+    /** Tuition payments / balances — external mock API (writable CORE server). */
+    protected PaymentRepository $paymentRepo;
+
     public function __construct(
         ?GradeRepository $grades = null,
         ?AttendanceRepository $attendance = null,
         ?CalendarRepository $calendar = null,
         ?StudentRepository $students = null,
         ?AIStudioApiService $aiStudio = null,
-        ?RiskThresholdService $thresholds = null
+        ?RiskThresholdService $thresholds = null,
+        ?PaymentRepository $payments = null
     ) {
         $this->aiStudio = $aiStudio ?? new AIStudioApiService();
         $this->thresholds = $thresholds ?? app(RiskThresholdService::class);
@@ -47,6 +52,7 @@ class RiskScoringService
         $this->attendanceRepo = $attendance ?? app(AttendanceRepository::class);
         $this->calendarRepo = $calendar ?? app(CalendarRepository::class);
         $this->studentRepo = $students ?? app(StudentRepository::class);
+        $this->paymentRepo = $payments ?? app(PaymentRepository::class);
     }
 
     public function processBlock(int $blockId, string $gradingPeriod, string $schoolYear): array
@@ -85,6 +91,7 @@ class RiskScoringService
         $attendance = $this->getAttendance($studentIds, $gradingPeriod, $schoolYear);
         $previousRisks = $this->getPreviousRisks($studentIds, $gradingPeriod, $schoolYear);
         $programs = $this->getProgramsForStudents($studentIds);
+        $financial = $this->getFinancialStatuses($studentIds, $schoolYear);
 
         $studentDataList = [];
 foreach ($students as $student) {
@@ -100,6 +107,17 @@ foreach ($students as $student) {
                 'lates' => 0,
             ];
 
+            $financialData = $financial[$student->id] ?? [
+                'status' => 'No Record',
+                'amount' => 0.0,
+                'paid_amount' => 0.0,
+                'balance' => 0.0,
+                'due_date' => null,
+                'days_overdue' => 0,
+                'installments' => [],
+                'blocked_period' => null,
+            ];
+
             $studentDataList[] = [
                 'id' => $student->id,
                 'name' => $student->first_name . ' ' . $student->last_name,
@@ -111,6 +129,15 @@ foreach ($students as $student) {
                 'attendance_rate' => $attendanceData['attendance_rate'],
                 'absences' => $attendanceData['absences'],
                 'lates' => $attendanceData['lates'],
+                'payment_status' => $financialData['status'],
+                'outstanding_balance' => $financialData['balance'],
+                'tuition_amount' => $financialData['amount'],
+                'paid_amount' => $financialData['paid_amount'],
+                'payment_due_date' => $financialData['due_date'],
+                'days_overdue' => $financialData['days_overdue'],
+                'payment_blocked_period' => $financialData['blocked_period'] ?? null,
+                'payment_installments' => $financialData['installments'] ?? [],
+                'financial_snapshot' => $financialData,
                 'previous_risk' => $previousRisks[$student->id] ?? 'Low',
                 'program' => $programs[$student->id] ?? '',
                 'risk_level' => '',
@@ -118,8 +145,10 @@ foreach ($students as $student) {
         }
 
         usort($studentDataList, function (array $a, array $b): int {
-            $aHigh = ($a['avg_grade'] < 75 || $a['attendance_rate'] < 75);
-            $bHigh = ($b['avg_grade'] < 75 || $b['attendance_rate'] < 75);
+            $aHigh = ($a['avg_grade'] < 75 || $a['attendance_rate'] < 75
+                || ($a['payment_status'] ?? '') === 'Overdue');
+            $bHigh = ($b['avg_grade'] < 75 || $b['attendance_rate'] < 75
+                || ($b['payment_status'] ?? '') === 'Overdue');
 
             if ($aHigh === $bHigh) {
                 return 0;
@@ -156,6 +185,10 @@ foreach ($students as $student) {
                     'risk_factors' => json_encode($score['risk_factors']),
                     'scoring_method' => 'ai',
                     'explanation' => $score['explanation'],
+                    'financial_status' => $studentData['payment_status'] ?? null,
+                    'financial_balance' => $studentData['outstanding_balance'] ?? null,
+                    'financial_blocked_period' => $studentData['payment_blocked_period'] ?? null,
+                    'financial_snapshot' => $studentData['financial_snapshot'] ?? null,
                 ];
             }
         }
@@ -182,6 +215,18 @@ foreach ($students as $student) {
     public function getGrades(array $studentIds, string $period, string $schoolYear): array
     {
         return $this->gradeRepo->forStudentsPeriod($studentIds, $period, $schoolYear);
+    }
+
+    /**
+     * Per-student financial summary (status, balance, due date, days overdue)
+     * keyed by student_id. Shared by risk scoring and intervention generation so
+     * both prompts see the exact same payment evidence.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getFinancialStatuses(array $studentIds, string $schoolYear, string $semester = '1st'): array
+    {
+        return $this->paymentRepo->statusesForStudents($studentIds, $schoolYear, $semester);
     }
 
     public function getAttendance(array $studentIds, string $period, string $schoolYear): array
@@ -363,6 +408,12 @@ foreach ($students as $student) {
                 'risk_level' => $result['risk_level'],
                 'ai_risk_level' => $result['ai_risk_level'] ?? null,
                 'risk_factors' => $result['risk_factors'],
+                'financial_status' => $result['financial_status'] ?? null,
+                'financial_balance' => $result['financial_balance'] ?? null,
+                'financial_snapshot' => isset($result['financial_snapshot'])
+                    ? json_encode($result['financial_snapshot'])
+                    : null,
+                'ai_explanation' => $result['explanation'] ?? null,
                 'scoring_method' => $result['scoring_method'],
                 'processing_status' => 'completed',
                 'created_at' => $now,

@@ -83,6 +83,7 @@ return [
             'academic_heads',
             'counselors',
             'payments',
+            'payment_installments',
             'payment_history',
             'risk_thresholds',
             'school_years',

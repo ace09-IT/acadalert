@@ -160,6 +160,19 @@ class AIStudioApiService
             $absences = $student['absences'] ?? 0;
             $lates = $student['lates'] ?? 0;
             $previousRisk = $student['previous_risk'] ?? 'Low';
+            $paymentStatus = $student['payment_status'] ?? 'No Record';
+            $outstandingBalance = $student['outstanding_balance'] ?? 0;
+            $tuitionAmount = $student['tuition_amount'] ?? 0;
+            $paidAmount = $student['paid_amount'] ?? 0;
+            $paymentDueDate = $student['payment_due_date'] ?? 'N/A';
+            $daysOverdue = $student['days_overdue'] ?? 0;
+            $blockedPeriod = $student['payment_blocked_period'] ?? 'None';
+            $installmentSummary = collect($student['payment_installments'] ?? [])
+                ->map(fn ($installment) => ($installment['period'] ?? '?') . '=' . ($installment['status'] ?? 'Unpaid'))
+                ->implode('; ');
+            if ($installmentSummary === '') {
+                $installmentSummary = 'No installment detail';
+            }
 
             $subjectLines = '';
             if (!empty($student['subjects']) && is_array($student['subjects'])) {
@@ -184,6 +197,14 @@ class AIStudioApiService
                 "  attendance_rate: {$attendanceRate}\n" .
                 "  absences: {$absences}\n" .
                 "  lates: {$lates}\n" .
+                "  payment_status: {$paymentStatus}\n" .
+                "  outstanding_balance: {$outstandingBalance}\n" .
+                "  tuition_amount: {$tuitionAmount}\n" .
+                "  paid_amount: {$paidAmount}\n" .
+                "  payment_due_date: {$paymentDueDate}\n" .
+                "  days_overdue: {$daysOverdue}\n" .
+                "  payment_installments: {$installmentSummary}\n" .
+                "  payment_blocked_period: {$blockedPeriod}\n" .
                 "  previous_risk: {$previousRisk}\n" .
                 "  individual_subject_grades (evaluate EACH one):\n{$subjectLines}";
         }
@@ -199,7 +220,22 @@ class AIStudioApiService
                "Instructions:\n" .
                "- Evaluate every student in the batch independently (do not compare students).\n" .
                "- Echo each student's student_id EXACTLY as provided, so results can be mapped.\n" .
-               "- Return exactly {$count} objects — one per student.\n\n" .
+               "- Return exactly {$count} objects — one per student.\n" .
+               "- Financial context: unpaid or overdue tuition can stop a student from taking " .
+               "exams and attending classes, which then lowers grades and attendance. Treat " .
+               "financial difficulty as a CONTRIBUTING risk factor, never the only one.\n" .
+               "- Tuition has four exam-period installments (Prelim, Midterm, Semi-Final, " .
+               "Finals). An installment that is unpaid or partial past its due date makes the " .
+               "overall payment_status Overdue and blocks that exam permit. A future-due " .
+               "unpaid installment is Pending/Unpaid, not Overdue. When a permit is blocked, " .
+               "name the period in a risk factor (e.g. \"Unpaid Midterm tuition installment\").\n" .
+               "- Weighting guide for the 0-100 score (grades and attendance stay primary):\n" .
+               "    Paid or No Record ......... neutral (adds nothing)\n" .
+               "    Partial ................... up to +5\n" .
+               "    Unpaid (future due date) .. up to +10\n" .
+               "    Overdue or large balance .. up to +15\n" .
+               "- When financial difficulty is present, add a risk_factors entry that names it, " .
+               "for example \"Overdue tuition balance of PHP 23,712\".\n\n" .
                "Return ONLY a JSON array (no other text), with this structure:\n" .
                "[\n" .
                '  {"student_id": <int>, "risk_score": <int 0-100>, "risk_level": "Low|Moderate|High", ' .
@@ -315,6 +351,19 @@ class AIStudioApiService
         $previousRisk = $data['previous_risk'] ?? 'Low';
         $absences = $data['absences'] ?? 0;
         $lates = $data['lates'] ?? 0;
+        $paymentStatus = $data['payment_status'] ?? 'No Record';
+        $outstandingBalance = $data['outstanding_balance'] ?? 0;
+        $tuitionAmount = $data['tuition_amount'] ?? 0;
+        $paidAmount = $data['paid_amount'] ?? 0;
+        $paymentDueDate = $data['payment_due_date'] ?? 'N/A';
+        $daysOverdue = $data['days_overdue'] ?? 0;
+        $blockedPeriod = $data['payment_blocked_period'] ?? 'None';
+        $installmentSummary = collect($data['payment_installments'] ?? [])
+            ->map(fn ($installment) => ($installment['period'] ?? '?') . '=' . ($installment['status'] ?? 'Unpaid'))
+            ->implode('; ');
+        if ($installmentSummary === '') {
+            $installmentSummary = 'No installment detail';
+        }
 
         return "You are an academic risk assessment system for Universidad de Dagupan. " .
                "Analyze this student data and return a JSON response only (no other text):\n\n" .
@@ -326,11 +375,25 @@ class AIStudioApiService
                "- Attendance rate: {$attendanceRate}%\n" .
                "- Previous risk level: {$previousRisk}\n" .
                "- Number of absences: {$absences}\n" .
-               "- Number of lates: {$lates}\n\n" .
+               "- Number of lates: {$lates}\n" .
+               "- Payment status: {$paymentStatus}\n" .
+               "- Outstanding balance: {$outstandingBalance}\n" .
+               "- Tuition amount: {$tuitionAmount}\n" .
+               "- Amount paid: {$paidAmount}\n" .
+               "- Payment due date: {$paymentDueDate}\n" .
+               "- Days overdue: {$daysOverdue}\n" .
+               "- Payment installments: {$installmentSummary}\n" .
+               "- Blocked exam permit period: {$blockedPeriod}\n\n" .
                "Instructions:\n" .
                "- Evaluate each individual subject grade listed above, not just the average.\n" .
                "- Consider how many subjects are failing (below 75), the severity of each\n" .
-               "  subject grade, and the attendance record when determining overall academic risk.\n\n" .
+               "  subject grade, and the attendance record when determining overall academic risk.\n" .
+               "- Consider the payment status as a CONTRIBUTING factor: unpaid or overdue\n" .
+               "  tuition can stop a student from taking exams and attending classes, which\n" .
+               "  then lowers grades and attendance. It never replaces the grade/attendance\n" .
+               "  evidence, and a Paid or No Record account is neutral (adds nothing).\n" .
+               "  An installment unpaid/partial past its due date is Overdue and blocks that\n" .
+               "  exam permit; a future-due unpaid installment is Pending, not Overdue.\n\n" .
                "Return JSON with this structure:\n" .
                "{\n" .
                '  "risk_score": integer (0-100),' . "\n" .
@@ -354,6 +417,17 @@ class AIStudioApiService
         $attendanceRate = isset($studentData['attendance_rate']) ? $studentData['attendance_rate'] : 0;
         $totalSubjects = $studentData['total_subjects'] ?? 0;
         $failingSubjects = $studentData['failing_subjects'] ?? 0;
+        $paymentStatus = $studentData['payment_status'] ?? 'No Record';
+        $outstandingBalance = $studentData['outstanding_balance'] ?? 0;
+        $paymentDueDate = $studentData['payment_due_date'] ?? 'N/A';
+        $daysOverdue = $studentData['days_overdue'] ?? 0;
+        $blockedPeriod = $studentData['payment_blocked_period'] ?? 'None';
+        $installmentSummary = collect($studentData['payment_installments'] ?? [])
+            ->map(fn ($installment) => ($installment['period'] ?? '?') . '=' . ($installment['status'] ?? 'Unpaid'))
+            ->implode('; ');
+        if ($installmentSummary === '') {
+            $installmentSummary = 'No installment detail';
+        }
 
         // Individual per-subject grades — the AI must evaluate each one, not just
         // the average (same raw source as the risk scoring engine).
@@ -381,7 +455,13 @@ class AIStudioApiService
                "Subjects Enrolled: {$totalSubjects}\n" .
                "Subjects Failing (below 75): {$failingSubjects}\n" .
                "Individual Subject Grades (evaluate EACH one):\n{$subjectLines}\n" .
-               "Attendance Rate: {$attendanceRate}%\n\n" .
+               "Attendance Rate: {$attendanceRate}%\n" .
+               "Payment Status: {$paymentStatus}\n" .
+               "Outstanding Balance: {$outstandingBalance}\n" .
+               "Payment Due Date: {$paymentDueDate}\n" .
+               "Days Overdue: {$daysOverdue}\n" .
+               "Payment Installments: {$installmentSummary}\n" .
+               "Blocked Exam Permit: {$blockedPeriod}\n\n" .
                "Instructions:\n" .
                "- Base the actions on the individual subject grades listed above, not only on the\n" .
                "  average grade.\n" .
@@ -402,6 +482,10 @@ class AIStudioApiService
                "    attendance_monitoring - attendance rate below 85%\n" .
                "    parent_meeting        - risk level High, or three or more subjects below 75\n" .
                "    career_guidance       - risk level Low with no subject below 75\n" .
+               "    finance_referral      - payment Overdue, or Unpaid/Partial with a balance\n" .
+               "- If tuition is Overdue, always include finance_referral among the 1-3 actions,\n" .
+               "  even when academic actions are also recommended. Name the blocked exam\n" .
+               "  period in the finance_referral detail when one is present.\n" .
                "- Priority: at most two actions are high, the rest medium; low is only for optional\n" .
                "  support. List the highest priority first.\n\n" .
                "Return JSON with this structure:\n" .
@@ -412,7 +496,7 @@ class AIStudioApiService
                "  ]\n" .
                "}\n\n" .
                "Available actions: tutoring, counseling, study_skills, attendance_monitoring, " .
-               "parent_meeting, career_guidance";
+               "parent_meeting, career_guidance, finance_referral";
     }
 
     protected function sendRequest(string $prompt, int $attempt = 1): string

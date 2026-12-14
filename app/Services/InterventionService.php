@@ -162,6 +162,15 @@ class InterventionService
                 'lates' => 0,
             ];
 
+            $financialData = $this->riskScoring->getFinancialStatuses([$studentId], $schoolYear)[$studentId] ?? [
+                'status' => 'No Record',
+                'amount' => 0.0,
+                'paid_amount' => 0.0,
+                'balance' => 0.0,
+                'due_date' => null,
+                'days_overdue' => 0,
+            ];
+
             $studentData = [
                 'id' => $studentId,
                 'name' => $student->first_name . ' ' . $student->last_name,
@@ -175,11 +184,23 @@ class InterventionService
                 'attendance_rate' => $attendanceData['attendance_rate'],
                 'absences' => $attendanceData['absences'],
                 'lates' => $attendanceData['lates'],
+                'payment_status' => $financialData['status'],
+                'outstanding_balance' => $financialData['balance'],
+                'tuition_amount' => $financialData['amount'],
+                'paid_amount' => $financialData['paid_amount'],
+                'payment_due_date' => $financialData['due_date'],
+                'days_overdue' => $financialData['days_overdue'],
             ];
 
             $rawRecommendations = $this->aiStudio->generateInterventions($studentId, $studentData);
 
-            $recommendations = $this->condenser->condense($rawRecommendations);
+            // When tuition is outstanding, keep the finance referral in the 1-3
+            // action window even if the model returns more candidates.
+            $mustKeep = in_array($financialData['status'], ['Overdue', 'Unpaid', 'Partial'], true)
+                ? ['finance_referral']
+                : [];
+
+            $recommendations = $this->condenser->condense($rawRecommendations, $mustKeep);
 
             if (count($recommendations) < count($rawRecommendations)) {
                 Log::info('Intervention recommendations condensed', [
